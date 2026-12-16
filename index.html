@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#15803D">
+  <meta name="description" content="Sistema móvil de gestión de pedidos para Florería TURKA">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="TURKA Pedidos">
+
+  <title>TURKA Pedidos — Gestión de Florería</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+  <!-- Bootstrap 5.3 CSS (CDN) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+  <!-- Bootstrap Icons (CDN) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
+  <!-- Estilos personalizados TURKA -->
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Encabezado Superior Fijo -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <i class="bi bi-flower1"></i>
+        </span>
+        <div>
+          <h1 class="brand-name mb-0">TURKA</h1>
+          <span class="brand-sub">Florería • Pedidos</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnInstallPwa" type="button" class="btn-install d-none" aria-label="Instalar aplicación">
+          <i class="bi bi-download"></i>
+          <span>Instalar</span>
+        </button>
+        <div id="statusBadge" class="status-pill status-demo" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="statusBadgeText">Modo Demo</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="app-main" id="appMain">
+
+    <!-- ==================== VISTA 1: CAJA RÁPIDA ==================== -->
+    <section id="view-caja" class="app-view active" aria-labelledby="titulo-caja">
+      <div class="section-intro">
+        <div>
+          <h2 id="titulo-caja" class="view-title">Caja Rápida</h2>
+          <p class="view-subtitle mb-0">Toca los productos y guarda el pedido en segundos</p>
+        </div>
+        <button id="btnLimpiarCaja" type="button" class="btn-clear-mini" aria-label="Limpiar pedido actual">
+          <i class="bi bi-arrow-counterclockwise"></i> Limpiar
+        </button>
+      </div>
+
+      <!-- Categoría: Arreglos / Promos -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-success-subtle text-success"><i class="bi bi-flower1"></i></span>
+          <h3 class="section-label mb-0">Arreglos / Promos</h3>
+        </div>
+        <div id="gridArreglos" class="touch-grid touch-grid-2"></div>
+      </div>
+
+      <!-- Categoría: Extras -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-plus-circle-fill"></i></span>
+          <h3 class="section-label mb-0">Extras</h3>
+        </div>
+        <div id="gridExtras" class="touch-grid touch-grid-3"></div>
+      </div>
+
+      <!-- Categoría: Entrega -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-primary-subtle text-primary"><i class="bi bi-truck"></i></span>
+          <h3 class="section-label mb-0">Entrega</h3>
+        </div>
+        <div id="gridEntregas" class="touch-grid touch-grid-3"></div>
+      </div>
+
+      <!-- Foto de Referencia -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-info-subtle text-info-emphasis"><i class="bi bi-camera-fill"></i></span>
+          <div>
+            <h3 class="section-label mb-0">Foto de Referencia</h3>
+            <small class="text-muted">Captura de Estado de WhatsApp (se comprime automático)</small>
+          </div>
+        </div>
+
+        <input id="inputFotoRef" type="file" accept="image/*" class="d-none">
+
+        <button id="btnSubirFotoRef" type="button" class="upload-drop-btn">
+          <i class="bi bi-image-fill fs-3"></i>
+          <span>Tocar para elegir o tomar foto</span>
+          <small>Máx. 800px • Ahorro de datos</small>
+        </button>
+
+        <div id="previewFotoRefWrap" class="photo-preview-wrap d-none">
+          <img id="previewFotoRefImg" src="" alt="Vista previa del arreglo">
+          <div class="photo-preview-meta">
+            <span id="previewFotoRefInfo" class="badge text-bg-light border">Lista para enviar</span>
+            <button id="btnQuitarFotoRef" type="button" class="btn btn-sm btn-outline-danger rounded-pill">
+              <i class="bi bi-trash3"></i> Quitar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Datos Mínimos del Pedido -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-dark-subtle text-dark"><i class="bi bi-person-vcard-fill"></i></span>
+          <h3 class="section-label mb-0">Datos del Pedido</h3>
+        </div>
+
+        <!-- Selector rápido de origen -->
+        <div class="mb-3">
+          <label class="field-label">¿De dónde llegó el pedido?</label>
+          <div class="origin-toggle" role="radiogroup" aria-label="Origen del pedido">
+            <button type="button" class="origin-btn active" data-origen="Estado WhatsApp" aria-pressed="true">
+              <i class="bi bi-whatsapp"></i>
+              <span>Estado WhatsApp</span>
+            </button>
+            <button type="button" class="origin-btn" data-origen="Catálogo" aria-pressed="false">
+              <i class="bi bi-journal-richtext"></i>
+              <span>Catálogo</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="inputCliente" class="field-label">Nombre del Cliente *</label>
+          <input id="inputCliente" type="text" class="form-control turka-input" placeholder="Ej: María Pérez" autocomplete="name">
+        </div>
+
+        <div class="mb-3">
+          <label for="inputTelefono" class="field-label">Teléfono (WhatsApp) *</label>
+          <input id="inputTelefono" type="tel" class="form-control turka-input" placeholder="Ej: 0991234567" autocomplete="tel">
+        </div>
+
+        <div class="mb-3">
+          <label for="inputDireccion" class="field-label">Dirección / Referencia</label>
+          <textarea id="inputDireccion" rows="2" class="form-control turka-input" placeholder="Ej: Av. Principal y 9 de Octubre, edificio azul, portón negro"></textarea>
+        </div>
+
+        <div class="mb-1">
+          <label for="inputDedicatoria" class="field-label">Texto de la Tarjeta Dedicatoria</label>
+          <textarea id="inputDedicatoria" rows="2" class="form-control turka-input" placeholder="Ej: Feliz cumpleaños mi amor, te amo mucho — Carlos"></textarea>
+        </div>
+      </div>
+
+      <!-- Resumen en vivo y Botón Principal Gigante -->
+      <div class="checkout-card">
+        <div class="checkout-summary-row">
+          <div>
+            <span class="checkout-caption">TOTAL A PAGAR</span>
+            <div id="cajaResumenItems" class="checkout-items-hint">Selecciona un arreglo para empezar</div>
+          </div>
+          <div id="cajaTotalMonto" class="checkout-total">$0</div>
+        </div>
+
+        <button id="btnGuardarCopiar" type="button" class="btn-giant-green">
+          <i class="bi bi-whatsapp fs-4"></i>
+          <span>GUARDAR Y COPIAR RESUMEN</span>
+        </button>
+
+        <button id="btnCopiarUltimo" type="button" class="btn-reCopy d-none">
+          <i class="bi bi-clipboard-check"></i> Volver a copiar último resumen
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 2: PIZARRA VISUAL DE TALLER ==================== -->
+    <section id="view-taller" class="app-view" aria-labelledby="titulo-taller">
+      <div class="section-intro">
+        <div>
+          <h2 id="titulo-taller" class="view-title">Pizarra de Taller</h2>
+          <p class="view-subtitle mb-0">Toca el estado del semáforo para ver y avanzar pedidos</p>
+        </div>
+      </div>
+
+      <!-- Filtros tipo píldora (Semáforo) -->
+      <div class="semaphore-bar" role="tablist" aria-label="Filtrar pedidos por estado">
+        <button type="button" class="sem-pill sem-red active" data-filter="por_pagar" role="tab" aria-selected="true">
+          <span class="sem-emoji" aria-hidden="true">🔴</span>
+          <span class="sem-text">Por Pagar</span>
+          <span id="count-por_pagar" class="sem-count">0</span>
+        </button>
+        <button type="button" class="sem-pill sem-blue" data-filter="en_armado" role="tab" aria-selected="false">
+          <span class="sem-emoji" aria-hidden="true">🔵</span>
+          <span class="sem-text">En Armado</span>
+          <span id="count-en_armado" class="sem-count">0</span>
+        </button>
+        <button type="button" class="sem-pill sem-purple" data-filter="en_camino" role="tab" aria-selected="false">
+          <span class="sem-emoji" aria-hidden="true">🟣</span>
+          <span class="sem-text">En Camino</span>
+          <span id="count-en_camino" class="sem-count">0</span>
+        </button>
+        <button type="button" class="sem-pill sem-green" data-filter="entregado" role="tab" aria-selected="false">
+          <span class="sem-emoji" aria-hidden="true">🟢</span>
+          <span class="sem-text">Entregados</span>
+          <span id="count-entregado" class="sem-count">0</span>
+        </button>
+      </div>
+
+      <!-- Contenedor de tarjetas de Taller -->
+      <div id="tallerList" class="orders-stack"></div>
+    </section>
+
+    <!-- ==================== VISTA 3: REPARTO Y ENTREGAS ==================== -->
+    <section id="view-reparto" class="app-view" aria-labelledby="titulo-reparto">
+      <div class="section-intro">
+        <div>
+          <h2 id="titulo-reparto" class="view-title">Reparto y Entregas</h2>
+          <p class="view-subtitle mb-0">Pedidos listos en camino para entregar con foto</p>
+        </div>
+        <span id="repartoTotalBadge" class="badge rounded-pill text-bg-purple fs-6 px-3 py-2">0 en ruta</span>
+      </div>
+
+      <!-- Input cámara oculto para evidencia de entrega -->
+      <input id="inputFotoEntrega" type="file" accept="image/*" capture="environment" class="d-none">
+
+      <div id="repartoList" class="orders-stack"></div>
+    </section>
+
+    <!-- ==================== VISTA 4: CIERRE Y CONTROL ==================== -->
+    <section id="view-cierre" class="app-view" aria-labelledby="titulo-cierre">
+      <div class="section-intro">
+        <div>
+          <h2 id="titulo-cierre" class="view-title">Cierre y Control</h2>
+          <p id="cierreFechaHoy" class="view-subtitle mb-0">Resumen del día</p>
+        </div>
+      </div>
+
+      <!-- 3 Tarjetas KPI Grandes -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-sold">
+          <div class="kpi-icon"><i class="bi bi-cash-stack"></i></div>
+          <span class="kpi-label">Vendido Hoy</span>
+          <strong id="kpiVendido" class="kpi-value">$0</strong>
+          <small class="kpi-note">Pagados / Taller / Entregados</small>
+        </div>
+
+        <div class="kpi-card kpi-pending">
+          <div class="kpi-icon"><i class="bi bi-hourglass-split"></i></div>
+          <span class="kpi-label">Por Cobrar</span>
+          <strong id="kpiPorCobrar" class="kpi-value">$0</strong>
+          <small class="kpi-note">Pendientes de pago</small>
+        </div>
+
+        <div class="kpi-card kpi-count">
+          <div class="kpi-icon"><i class="bi bi-bag-check-fill"></i></div>
+          <span class="kpi-label">Pedidos Hoy</span>
+          <strong id="kpiPedidos" class="kpi-value">0</strong>
+          <small class="kpi-note">Total registrados hoy</small>
+        </div>
+      </div>
+
+      <!-- Comparativa Estados WhatsApp vs Catálogo -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-success-subtle text-success"><i class="bi bi-bar-chart-fill"></i></span>
+          <h3 class="section-label mb-0">Origen de Ventas de Hoy</h3>
+        </div>
+
+        <div class="compare-block mb-3">
+          <div class="compare-header">
+            <span><i class="bi bi-whatsapp text-success me-1"></i><strong>Estados de WhatsApp</strong></span>
+            <span id="compWhatsappMeta" class="fw-bold text-success">$0 (0%)</span>
+          </div>
+          <div class="progress turka-progress" role="progressbar" aria-label="Ventas desde Estados de WhatsApp">
+            <div id="barWhatsapp" class="progress-bar bg-success" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="compare-block">
+          <div class="compare-header">
+            <span><i class="bi bi-journal-richtext text-primary me-1"></i><strong>Catálogo</strong></span>
+            <span id="compCatalogoMeta" class="fw-bold text-primary">$0 (0%)</span>
+          </div>
+          <div class="progress turka-progress" role="progressbar" aria-label="Ventas desde Catálogo">
+            <div id="barCatalogo" class="progress-bar bg-primary" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sincronización Manual con Google Sheets -->
+      <div class="turka-card sync-card">
+        <div class="sync-info">
+          <div>
+            <h3 class="section-label mb-1">Google Sheets y Drive</h3>
+            <p id="syncStatusText" class="text-muted small mb-0">Modo Demo activo (respaldo local en este teléfono)</p>
+          </div>
+        </div>
+        <button id="btnSincronizar" type="button" class="btn-sync-sheets">
+          <i class="bi bi-arrow-repeat"></i>
+          <span>Sincronizar con Google Sheets</span>
+        </button>
+      </div>
+
+      <!-- Historial Rápido del Día -->
+      <div class="turka-card">
+        <div class="card-section-header justify-content-between">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-secondary-subtle text-dark"><i class="bi bi-clock-history"></i></span>
+            <h3 class="section-label mb-0">Historial de Hoy</h3>
+          </div>
+          <span id="historialCountBadge" class="badge rounded-pill text-bg-light border text-dark">0 pedidos</span>
+        </div>
+
+        <div id="cierreHistorialList" class="history-list"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Barra de Navegación Inferior Fija (4 Pestañas Grandes) -->
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-tab active" data-view="caja" aria-current="page">
+      <span class="nav-icon-wrap">
+        <i class="bi bi-calculator-fill"></i>
+      </span>
+      <span class="nav-label">Caja</span>
+    </button>
+
+    <button type="button" class="nav-tab" data-view="taller">
+      <span class="nav-icon-wrap">
+        <i class="bi bi-kanban-fill"></i>
+        <span id="navBadgeTaller" class="nav-badge d-none">0</span>
+      </span>
+      <span class="nav-label">Taller</span>
+    </button>
+
+    <button type="button" class="nav-tab" data-view="reparto">
+      <span class="nav-icon-wrap">
+        <i class="bi bi-scooter"></i>
+        <span id="navBadgeReparto" class="nav-badge badge-purple d-none">0</span>
+      </span>
+      <span class="nav-label">Reparto</span>
+    </button>
+
+    <button type="button" class="nav-tab" data-view="cierre">
+      <span class="nav-icon-wrap">
+        <i class="bi bi-graph-up-arrow"></i>
+      </span>
+      <span class="nav-label">Cierre</span>
+    </button>
+  </nav>
+
+  <!-- Modal Lightbox para ampliar fotos -->
+  <div class="modal fade" id="photoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-0 py-2 px-3">
+          <h5 id="photoModalTitle" class="modal-title fs-6 fw-bold">Foto del pedido</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-0 bg-dark text-center">
+          <img id="photoModalImg" src="" alt="Foto ampliada" class="img-fluid w-100" style="max-height: 75vh; object-fit: contain;">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de Notificaciones Toast -->
+  <div id="toastContainer" class="turka-toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Bootstrap 5 JS Bundle (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <!-- Configuración y Lógica TURKA -->
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
