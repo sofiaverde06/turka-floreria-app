@@ -1320,70 +1320,70 @@ html, body {
 
 .login-brand {
   text-align: center;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 
 .login-brand-mark {
-  width: 58px;
-  height: 58px;
-  border-radius: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
   background: linear-gradient(135deg, var(--brand-green-dark), var(--brand-green));
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.85rem;
+  font-size: 1.55rem;
   box-shadow: 0 8px 20px rgba(21, 128, 61, 0.28);
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .login-brand-name {
-  font-size: 1.75rem;
+  font-size: 1.55rem;
   font-weight: 900;
   letter-spacing: 0.1em;
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   color: var(--text-main);
 }
 
 .login-brand-sub {
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .login-card {
   background: #FFFFFF;
-  border-radius: 24px;
-  padding: 18px;
+  border-radius: 22px;
+  padding: 15px;
   box-shadow: 0 12px 32px rgba(17, 24, 39, 0.08);
   border: 1px solid rgba(17, 24, 39, 0.05);
 }
 
 .login-step-label {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 900;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-muted);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .login-user-grid {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .login-user-btn {
   width: 100%;
   border: 2px solid var(--border-soft);
   background: #FFFFFF;
-  border-radius: 16px;
-  padding: 12px 14px;
-  min-height: 64px;
+  border-radius: 15px;
+  padding: 9px 12px;
+  min-height: 54px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   text-align: left;
   transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -1507,12 +1507,12 @@ html, body {
 }
 
 .pin-key {
-  min-height: 54px;
+  min-height: 46px;
   border: 1px solid var(--border-soft);
   background: #F8FAFC;
   color: var(--text-main);
-  border-radius: 14px;
-  font-size: 1.35rem;
+  border-radius: 13px;
+  font-size: 1.25rem;
   font-weight: 900;
   display: inline-flex;
   align-items: center;
@@ -1810,6 +1810,234 @@ html, body {
   font-size: 1.35rem;
   font-weight: 900;
   margin-top: 2px;
+}
+
+/* ---------- Módulo de Clientes Frecuentes y Autocompletado ---------- */
+.intro-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-clients-mini {
+  border: 2px solid #BBF7D0;
+  background: #ECFDF5;
+  color: #166534;
+  border-radius: 12px;
+  padding: 7px 11px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-clients-mini:active {
+  transform: scale(0.97);
+}
+
+.mini-count-pill {
+  background: #15803D;
+  color: #FFFFFF;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  min-width: 20px;
+  text-align: center;
+}
+
+.frequent-client-banner {
+  background: #ECFDF5;
+  border: 2px solid #86EFAC;
+  border-radius: 14px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  animation: fadeSlideIn 0.16s ease-out;
+}
+
+.fc-badge {
+  color: #14532D;
+  font-size: 0.84rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-clear-client {
+  border: 1px solid #BBF7D0;
+  background: #FFFFFF;
+  color: #5B6472;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.autocomplete-wrap {
+  position: relative;
+}
+
+.autocomplete-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #FFFFFF;
+  border: 2px solid #86EFAC;
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(17, 24, 39, 0.16);
+  z-index: 1050;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.autocomplete-item {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: #FFFFFF;
+  padding: 11px 13px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background-color 0.12s ease;
+}
+
+.autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.autocomplete-item:active,
+.autocomplete-item:hover {
+  background: #F0FDF4;
+}
+
+.ac-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ac-name {
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.ac-count {
+  background: #DCFCE7;
+  color: #166534;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.ac-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Botón en Cierre + Modal Directorio de Clientes */
+.btn-open-clients-full {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 52px;
+  border: 2px solid #BBF7D0;
+  background: #ECFDF5;
+  color: #166534;
+  border-radius: 14px;
+  font-weight: 900;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.search-clients-wrap {
+  position: relative;
+}
+
+.search-clients-icon {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  pointer-events: none;
+}
+
+.clients-directory-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.client-dir-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(17, 24, 39, 0.05);
+}
+
+.client-dir-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.client-dir-name {
+  font-size: 1.02rem;
+  font-weight: 900;
+  margin: 0;
+  color: var(--text-main);
+}
+
+.client-dir-phone {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #15803D;
+}
+
+.client-dir-address {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.btn-client-new-order {
+  width: 100%;
+  min-height: 46px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #16A34A, #15803D);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
 }
 
 /* Ajustes para pantallas muy estrechas (<360px) */

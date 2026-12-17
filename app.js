@@ -48,6 +48,8 @@
     tallerFilter: "por_pagar",
     catalogo: structuredCloneFallback(CFG.CATALOGO),
     pedidos: [],
+    clientes: [],
+    selectedFrequentClient: null,
     // Carrito actual en Caja Rápida
     caja: {
       tipoProgramacion: "hoy", // "hoy" | "reserva"
@@ -76,11 +78,13 @@
     cacheDom();
     initReservationDateInput();
     loadLocalOrders();
+    loadLocalClients();
     bindEvents();
     registerServiceWorker();
     updateConnectionBadge();
     renderCajaCatalogo();
     updateCajaLiveSummary();
+    updateClientsCounters();
     restoreSessionOrShowLogin();
 
     if (!IS_DEMO) {
@@ -120,7 +124,14 @@
     els.gridArreglos = document.getElementById("gridArreglos");
     els.gridExtras = document.getElementById("gridExtras");
     els.gridEntregas = document.getElementById("gridEntregas");
+    els.btnAbrirClientes = document.getElementById("btnAbrirClientes");
+    els.cajaClientesCount = document.getElementById("cajaClientesCount");
     els.btnLimpiarCaja = document.getElementById("btnLimpiarCaja");
+    els.frequentClientBanner = document.getElementById("frequentClientBanner");
+    els.frequentClientBadgeText = document.getElementById("frequentClientBadgeText");
+    els.btnLimpiarCliente = document.getElementById("btnLimpiarCliente");
+    els.autocompleteCliente = document.getElementById("autocompleteCliente");
+    els.autocompleteTelefono = document.getElementById("autocompleteTelefono");
     els.inputFotoRef = document.getElementById("inputFotoRef");
     els.btnSubirFotoRef = document.getElementById("btnSubirFotoRef");
     els.previewFotoRefWrap = document.getElementById("previewFotoRefWrap");
@@ -157,6 +168,8 @@
     els.cierreReservasCount = document.getElementById("cierreReservasCount");
     els.cierreReservasAbonos = document.getElementById("cierreReservasAbonos");
     els.cierreReservasSaldos = document.getElementById("cierreReservasSaldos");
+    els.cierreClientesCount = document.getElementById("cierreClientesCount");
+    els.btnAbrirClientesCierre = document.getElementById("btnAbrirClientesCierre");
     els.compWhatsappMeta = document.getElementById("compWhatsappMeta");
     els.compCatalogoMeta = document.getElementById("compCatalogoMeta");
     els.barWhatsapp = document.getElementById("barWhatsapp");
@@ -172,7 +185,11 @@
     els.navBadgeTaller = document.getElementById("navBadgeTaller");
     els.navBadgeReparto = document.getElementById("navBadgeReparto");
 
-    // Modal foto y toasts
+    // Modal clientes, modal foto y toasts
+    els.clientesModalEl = document.getElementById("clientesModal");
+    els.clientesModalSubtitle = document.getElementById("clientesModalSubtitle");
+    els.inputBuscarClientes = document.getElementById("inputBuscarClientes");
+    els.clientesDirectoryList = document.getElementById("clientesDirectoryList");
     els.photoModalEl = document.getElementById("photoModal");
     els.photoModalImg = document.getElementById("photoModalImg");
     els.photoModalTitle = document.getElementById("photoModalTitle");
@@ -288,6 +305,30 @@
     els.btnLimpiarCaja.addEventListener("click", () => {
       resetCajaForm();
       showToast("Caja lista para un nuevo pedido", "info");
+    });
+
+    // Clientes frecuentes: modal y autocompletado (solo turka)
+    els.btnAbrirClientes.addEventListener("click", openClientesModal);
+    els.btnAbrirClientesCierre.addEventListener("click", openClientesModal);
+    els.inputBuscarClientes.addEventListener("input", () => renderClientesDirectory(els.inputBuscarClientes.value));
+
+    els.inputCliente.addEventListener("input", () => {
+      handleClientAutocompleteInput("nombre", els.inputCliente.value, els.autocompleteCliente);
+    });
+    els.inputTelefono.addEventListener("input", () => {
+      handleClientAutocompleteInput("telefono", els.inputTelefono.value, els.autocompleteTelefono);
+    });
+
+    els.btnLimpiarCliente.addEventListener("click", () => {
+      clearSelectedClientFields();
+      els.inputCliente.focus();
+      showToast("Datos del cliente limpiados", "info");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".autocomplete-wrap")) {
+        closeAllAutocompletes();
+      }
     });
 
     // Selector de origen (Estado WhatsApp vs Catálogo)
@@ -925,9 +966,10 @@
       sincronizado: IS_DEMO
     };
 
-    // 1. Guardar inmediatamente en respaldo local
+    // 1. Guardar inmediatamente en respaldo local (pedido + cliente frecuente)
     state.pedidos.unshift(nuevoPedido);
     saveLocalOrders();
+    upsertLocalClient(nuevoPedido);
 
     // 2. Generar y copiar mensaje de WhatsApp
     const resumenWhatsApp = buildWhatsAppSummary(nuevoPedido);
@@ -1030,9 +1072,7 @@
 
     els.inputFechaReserva.value = state.caja.fechaEntrega;
     els.inputMontoAbono.value = "";
-    els.inputCliente.value = "";
-    els.inputTelefono.value = "";
-    els.inputDireccion.value = "";
+    clearSelectedClientFields();
     els.inputDedicatoria.value = "";
 
     document.querySelectorAll(".origin-btn").forEach((b) => {
@@ -1044,6 +1084,303 @@
     syncReservationFormUi();
     renderCajaCatalogo();
     updateCajaLiveSummary();
+  }
+
+  /* ==========================================================================
+     MÓDULO DE CLIENTES FRECUENTES Y AUTOCOMPLETADO (SOLO USUARIO turka)
+     ========================================================================== */
+  function normalizePhoneDigits(phone) {
+    return String(phone || "").replace(/\D/g, "");
+  }
+
+  function normalizeSearchText(str) {
+    return String(str || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function loadLocalClients() {
+    try {
+      const raw = localStorage.getItem(CFG.CLIENTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.clientes = parsed;
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Error leyendo clientes de LocalStorage:", err);
+    }
+
+    // Construir directorio inicial a partir de los pedidos existentes (o demo)
+    const seeded = [];
+    state.pedidos.forEach((p, idx) => {
+      if (!p.cliente && !p.telefono) return;
+      const digits = normalizePhoneDigits(p.telefono);
+      const existing = seeded.find((c) => digits && normalizePhoneDigits(c.Telefono) === digits);
+      if (existing) {
+        existing.Total_Pedidos += 1;
+      } else {
+        seeded.push({
+          Telefono: p.telefono || "",
+          Nombre: p.cliente || "",
+          Direccion: p.direccion || "",
+          Total_Pedidos: IS_DEMO ? (idx === 0 ? 3 : idx === 1 ? 2 : 1) : 1,
+          Ultima_Compra: p.fecha_iso || new Date().toISOString()
+        });
+      }
+    });
+
+    state.clientes = sortClientsList(seeded);
+    saveLocalClients();
+  }
+
+  function saveLocalClients() {
+    try {
+      localStorage.setItem(CFG.CLIENTS_STORAGE_KEY, JSON.stringify(state.clientes));
+    } catch (err) {
+      console.warn("Error guardando clientes en LocalStorage:", err);
+    }
+    updateClientsCounters();
+  }
+
+  function sortClientsList(list) {
+    return [...list].sort((a, b) => {
+      const diff = (Number(b.Total_Pedidos) || 0) - (Number(a.Total_Pedidos) || 0);
+      if (diff !== 0) return diff;
+      return String(b.Ultima_Compra || "").localeCompare(String(a.Ultima_Compra || ""));
+    });
+  }
+
+  function upsertLocalClient(order) {
+    const telefono = String(order.telefono || "").trim();
+    const nombre = String(order.cliente || "").trim();
+    const direccion = String(order.direccion || "").trim();
+    if (!telefono && !nombre) return;
+
+    const targetDigits = normalizePhoneDigits(telefono);
+    const targetNameNorm = normalizeSearchText(nombre);
+    const esDirValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda";
+
+    const idx = state.clientes.findIndex((c) => {
+      const cDigits = normalizePhoneDigits(c.Telefono);
+      if (targetDigits && cDigits) return cDigits === targetDigits;
+      if (!targetDigits && !cDigits) return normalizeSearchText(c.Nombre) === targetNameNorm;
+      return false;
+    });
+
+    const ultimaCompra = order.fecha_iso || new Date().toISOString();
+
+    if (idx >= 0) {
+      const prev = state.clientes[idx];
+      state.clientes[idx] = {
+        Telefono: telefono || prev.Telefono,
+        Nombre: nombre || prev.Nombre,
+        Direccion: esDirValida ? direccion : (prev.Direccion || direccion),
+        Total_Pedidos: (Number(prev.Total_Pedidos) || 0) + 1,
+        Ultima_Compra: ultimaCompra
+      };
+    } else {
+      state.clientes.push({
+        Telefono: telefono,
+        Nombre: nombre,
+        Direccion: direccion,
+        Total_Pedidos: 1,
+        Ultima_Compra: ultimaCompra
+      });
+    }
+
+    state.clientes = sortClientsList(state.clientes);
+    saveLocalClients();
+  }
+
+  function updateClientsCounters() {
+    const total = state.clientes.length;
+    if (els.cajaClientesCount) els.cajaClientesCount.textContent = String(total);
+    if (els.cierreClientesCount) els.cierreClientesCount.textContent = String(total);
+    if (els.clientesModalSubtitle) {
+      els.clientesModalSubtitle.textContent = `${total} cliente${total === 1 ? "" : "s"} guardado${total === 1 ? "" : "s"}`;
+    }
+  }
+
+  function closeAllAutocompletes() {
+    if (els.autocompleteCliente) els.autocompleteCliente.classList.add("d-none");
+    if (els.autocompleteTelefono) els.autocompleteTelefono.classList.add("d-none");
+  }
+
+  function handleClientAutocompleteInput(field, rawQuery, listEl) {
+    if (!isAdmin()) return;
+
+    // Si el usuario modifica manualmente los campos, ocultar el badge hasta que seleccione otro cliente
+    if (state.selectedFrequentClient) {
+      const curName = els.inputCliente.value.trim();
+      const curPhone = els.inputTelefono.value.trim();
+      if (curName !== state.selectedFrequentClient.Nombre || curPhone !== state.selectedFrequentClient.Telefono) {
+        state.selectedFrequentClient = null;
+        els.frequentClientBanner.classList.add("d-none");
+      }
+    }
+
+    const trimmed = String(rawQuery || "").trim();
+    const otherList = field === "nombre" ? els.autocompleteTelefono : els.autocompleteCliente;
+    otherList.classList.add("d-none");
+
+    if (trimmed.length < 2) {
+      listEl.classList.add("d-none");
+      listEl.innerHTML = "";
+      return;
+    }
+
+    const qNorm = normalizeSearchText(trimmed);
+    const qDigits = normalizePhoneDigits(trimmed);
+
+    const matches = state.clientes.filter((c) => {
+      const nameMatch = normalizeSearchText(c.Nombre).includes(qNorm);
+      const phoneRawMatch = String(c.Telefono || "").toLowerCase().includes(qNorm);
+      const phoneDigitsMatch = qDigits.length >= 2 && normalizePhoneDigits(c.Telefono).includes(qDigits);
+      return nameMatch || phoneRawMatch || phoneDigitsMatch;
+    }).slice(0, 6);
+
+    if (matches.length === 0) {
+      listEl.classList.add("d-none");
+      listEl.innerHTML = "";
+      return;
+    }
+
+    listEl.innerHTML = matches.map((c, idx) => {
+      const total = Number(c.Total_Pedidos) || 1;
+      const pedidosLabel = `${total} pedido${total === 1 ? "" : "s"}`;
+      return `
+        <button type="button" class="autocomplete-item" role="option" data-ac-idx="${idx}">
+          <div class="ac-top">
+            <span class="ac-name">${escapeHtml(c.Nombre || "Sin nombre")}</span>
+            <span class="ac-count">${escapeHtml(pedidosLabel)}</span>
+          </div>
+          <div class="ac-meta">
+            <i class="bi bi-telephone me-1"></i>${escapeHtml(c.Telefono || "Sin teléfono")} • ${escapeHtml(c.Direccion || "Sin dirección")}
+          </div>
+        </button>
+      `;
+    }).join("");
+
+    listEl.classList.remove("d-none");
+
+    listEl.querySelectorAll(".autocomplete-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = matches[Number(btn.dataset.acIdx)];
+        if (chosen) {
+          applyFrequentClientToCaja(chosen);
+        }
+      });
+    });
+  }
+
+  function applyFrequentClientToCaja(client) {
+    state.selectedFrequentClient = client;
+    els.inputCliente.value = client.Nombre || "";
+    els.inputTelefono.value = client.Telefono || "";
+    els.inputDireccion.value = client.Direccion || "";
+
+    const total = Number(client.Total_Pedidos) || 1;
+    els.frequentClientBadgeText.textContent = `Cliente frecuente (#${total} compra${total === 1 ? "" : "s"})`;
+    els.frequentClientBanner.classList.remove("d-none");
+    closeAllAutocompletes();
+  }
+
+  function clearSelectedClientFields() {
+    state.selectedFrequentClient = null;
+    els.inputCliente.value = "";
+    els.inputTelefono.value = "";
+    els.inputDireccion.value = "";
+    if (els.frequentClientBanner) els.frequentClientBanner.classList.add("d-none");
+    closeAllAutocompletes();
+  }
+
+  function openClientesModal() {
+    if (!isAdmin()) return;
+    els.inputBuscarClientes.value = "";
+    renderClientesDirectory("");
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.clientesModalEl).show();
+    }
+  }
+
+  function renderClientesDirectory(query) {
+    updateClientsCounters();
+    const qNorm = normalizeSearchText(String(query || "").trim());
+    const qDigits = normalizePhoneDigits(query);
+
+    const list = state.clientes.filter((c) => {
+      if (!qNorm) return true;
+      return (
+        normalizeSearchText(c.Nombre).includes(qNorm) ||
+        normalizeSearchText(c.Direccion).includes(qNorm) ||
+        String(c.Telefono || "").toLowerCase().includes(qNorm) ||
+        (qDigits.length >= 2 && normalizePhoneDigits(c.Telefono).includes(qDigits))
+      );
+    });
+
+    if (list.length === 0) {
+      els.clientesDirectoryList.innerHTML = `
+        <div class="empty-state">
+          <i class="bi bi-people"></i>
+          <h3>Sin clientes encontrados</h3>
+          <p class="mb-0 small">Los clientes se guardan automáticamente al registrar pedidos en Caja Rápida.</p>
+        </div>
+      `;
+      return;
+    }
+
+    els.clientesDirectoryList.innerHTML = list.map((c, idx) => {
+      const total = Number(c.Total_Pedidos) || 1;
+      const ultimaStr = c.Ultima_Compra ? formatDateTime(c.Ultima_Compra) : "";
+      return `
+        <article class="client-dir-card">
+          <div class="client-dir-top">
+            <div>
+              <h4 class="client-dir-name">${escapeHtml(c.Nombre || "Sin nombre")}</h4>
+              <div class="client-dir-phone">
+                <i class="bi bi-telephone-fill me-1"></i>${escapeHtml(c.Telefono || "Sin teléfono")}
+              </div>
+            </div>
+            <span class="ac-count"><i class="bi bi-bag-heart-fill me-1"></i>#${total} compra${total === 1 ? "" : "s"}</span>
+          </div>
+          <div class="client-dir-address">
+            <i class="bi bi-geo-alt-fill text-danger me-1"></i>${escapeHtml(c.Direccion || "Sin dirección registrada")}
+            ${ultimaStr ? `<div class="small text-muted mt-1">Última compra: ${escapeHtml(ultimaStr)}</div>` : ""}
+          </div>
+          <button type="button" class="btn-client-new-order" data-client-new-idx="${idx}">
+            <i class="bi bi-plus-circle-fill"></i>
+            <span>Nuevo Pedido</span>
+          </button>
+        </article>
+      `;
+    }).join("");
+
+    els.clientesDirectoryList.querySelectorAll("[data-client-new-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = list[Number(btn.dataset.clientNewIdx)];
+        if (!chosen) return;
+        startNewOrderForClient(chosen);
+      });
+    });
+  }
+
+  function startNewOrderForClient(client) {
+    if (!isAdmin()) return;
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      const modalInstance = window.bootstrap.Modal.getInstance(els.clientesModalEl);
+      if (modalInstance) modalInstance.hide();
+    }
+
+    // Limpiar arreglos, extras, foto y dedicatoria para el nuevo pedido, pero pre-llenar cliente
+    resetCajaForm();
+    applyFrequentClientToCaja(client);
+    switchView("caja");
+    showToast(`Cliente ${client.Nombre} cargado. Elige el arreglo para este pedido 🌸`, "success");
   }
 
   /* ==========================================================================
@@ -1719,6 +2056,10 @@
         if (Array.isArray(data.pedidos)) {
           state.pedidos = data.pedidos;
           saveLocalOrders();
+        }
+        if (Array.isArray(data.clientes)) {
+          state.clientes = sortClientsList(data.clientes);
+          saveLocalClients();
         }
         if (data.catalogo && Array.isArray(data.catalogo.arreglos) && data.catalogo.arreglos.length > 0) {
           state.catalogo = data.catalogo;

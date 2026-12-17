@@ -1,4 +1,4 @@
-const CACHE_NAME = "turka-pedidos-v3";
+const CACHE_NAME = "turka-pedidos-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -41,7 +41,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Para recursos locales y CDNs: Stale-While-Revalidate / Cache First con respaldo de red
+  // Para archivos propios de la app (mismo origen): Network-First con respaldo offline en caché
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Para CDNs externos (Bootstrap): Cache-First con actualización en segundo plano
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

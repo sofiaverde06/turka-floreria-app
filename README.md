@@ -22,6 +22,9 @@ Al abrir la app se muestra un selector táctil de usuario + teclado numérico de
 
 1. **Caja Rápida (`Caja`)**
    - Selector táctil **`Para Hoy`** vs **`Reserva (Fecha futura)`** con fecha mínima desde mañana, franja horaria (`Mañana`, `Mediodía`, `Tarde`) y estado de pago (`Pagado Total`, `Abono` con cálculo automático de saldo pendiente, o `Por Pagar`).
+   - **Clientes frecuentes con autocompletado en vivo:** Al escribir 2+ letras/números en `Nombre del Cliente` o `Teléfono`, sugiere clientes previos con su teléfono, dirección y cantidad de pedidos; al tocar una sugerencia rellena automáticamente los datos, muestra el badge **`Cliente frecuente (#X compras)`** y botón **`Limpiar datos`**.
+   - **Directorio buscable de `Clientes` (solo `turka`):** Accesible desde el encabezado de `Caja Rápida` y desde `Cierre`, con botón **`Nuevo Pedido`** para iniciar una compra con los datos pre-llenados.
+   - Guardado automático en `localStorage` y en la hoja **`Clientes`** (`Telefono | Nombre | Direccion | Total_Pedidos | Ultima_Compra`) de Google Sheets sin duplicar filas.
    - Botonera táctil gigante por categorías: **Arreglos / Promos**, **Extras** y **Entrega**, con cálculo de total en tiempo real.
    - Subida de foto de referencia (ej. captura de Estado de WhatsApp) con compresión automática en Canvas (máx. `800px`) a Base64.
    - Campos mínimos y selector rápido de origen (`Estado WhatsApp` vs `Catálogo`).

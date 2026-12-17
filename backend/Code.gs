@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * TURKA Florería — Backend REST API en Google Apps Script
- * Base de datos: Google Sheets (Hojas "Pedidos", "Catalogo" y "Usuarios")
+ * Base de datos: Google Sheets (Hojas "Pedidos", "Catalogo", "Usuarios" y "Clientes")
  * Almacenamiento de fotos: Google Drive (Carpeta "TURKA_Pedidos_Fotos")
  * ============================================================================
  *
@@ -17,6 +17,7 @@
 const SHEET_PEDIDOS = "Pedidos";
 const SHEET_CATALOGO = "Catalogo";
 const SHEET_USUARIOS = "Usuarios";
+const SHEET_CLIENTES = "Clientes";
 const DRIVE_FOLDER_NAME = "TURKA_Pedidos_Fotos";
 
 const HEADERS_PEDIDOS = [
@@ -45,10 +46,11 @@ const HEADERS_PEDIDOS = [
 
 const HEADERS_CATALOGO = ["tipo", "id", "nombre", "precio", "etiqueta", "icono", "activo"];
 const HEADERS_USUARIOS = ["usuario", "rol", "etiqueta", "pin", "activo"];
+const HEADERS_CLIENTES = ["Telefono", "Nombre", "Direccion", "Total_Pedidos", "Ultima_Compra"];
 
 /**
- * GET: Devuelve los pedidos y el catálogo desde Google Sheets.
- * Parámetros opcionales: ?action=todo | pedidos | catalogo | usuarios
+ * GET: Devuelve los pedidos, catálogo y clientes desde Google Sheets.
+ * Parámetros opcionales: ?action=todo | pedidos | catalogo | usuarios | clientes
  */
 function doGet(e) {
   try {
@@ -65,6 +67,9 @@ function doGet(e) {
     }
     if (action === "todo" || action === "catalogo") {
       response.catalogo = getCatalogo_();
+    }
+    if (action === "todo" || action === "clientes") {
+      response.clientes = getClientes_();
     }
     if (action === "usuarios") {
       response.usuarios = getUsuariosPublicos_();
@@ -112,6 +117,11 @@ function doPost(e) {
     if (action === "actualizar_estado") {
       const result = actualizarEstado_(body);
       return jsonResponse_(result);
+    }
+
+    if (action === "guardar_cliente") {
+      const result = upsertCliente_(body.cliente || body, false);
+      return jsonResponse_({ ok: true, cliente: result });
     }
 
     throw new Error("Acción no reconocida: " + action);
@@ -303,10 +313,19 @@ function crearPedido_(pedido) {
 
   sheet.appendRow(row);
 
+  // Guardar / actualizar automáticamente en la hoja "Clientes"
+  const clienteGuardado = upsertCliente_({
+    Telefono: pedido.telefono || "",
+    Nombre: pedido.cliente || "",
+    Direccion: pedido.direccion || "",
+    Ultima_Compra: fechaIso
+  }, true);
+
   return {
     ok: true,
     id: id,
-    foto_referencia_url: fotoRefUrl
+    foto_referencia_url: fotoRefUrl,
+    cliente_frecuente: clienteGuardado
   };
 }
 
@@ -372,6 +391,110 @@ function formatSheetDateYmd_(val) {
     return Utilities.formatDate(val, tz, "yyyy-MM-dd");
   }
   return String(val).slice(0, 10);
+}
+
+/* ============================================================================
+   LÓGICA DE CLIENTES FRECUENTES (HOJA "Clientes")
+   ============================================================================ */
+
+function getClientes_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CLIENTES);
+  if (!sheet) return [];
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+
+  const clientes = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    if (!row[0] && !row[1]) continue;
+    clientes.push({
+      Telefono: String(row[0] || "").trim(),
+      Nombre: String(row[1] || "").trim(),
+      Direccion: String(row[2] || "").trim(),
+      Total_Pedidos: Number(row[3]) || 1,
+      Ultima_Compra: String(row[4] || "")
+    });
+  }
+
+  // Ordenar por mayor cantidad de pedidos y compra más reciente
+  clientes.sort(function (a, b) {
+    if (b.Total_Pedidos !== a.Total_Pedidos) return b.Total_Pedidos - a.Total_Pedidos;
+    return String(b.Ultima_Compra).localeCompare(String(a.Ultima_Compra));
+  });
+  return clientes;
+}
+
+function normalizePhoneDigits_(phone) {
+  return String(phone || "").replace(/\D/g, "");
+}
+
+function upsertCliente_(datos, incrementCount) {
+  const telefono = String(datos.Telefono || datos.telefono || "").trim();
+  const nombre = String(datos.Nombre || datos.nombre || "").trim();
+  const direccion = String(datos.Direccion || datos.direccion || "").trim();
+  const ultimaCompra = String(datos.Ultima_Compra || datos.ultima_compra || new Date().toISOString());
+
+  if (!telefono && !nombre) return null;
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CLIENTES);
+  const values = sheet.getDataRange().getValues();
+
+  const targetDigits = normalizePhoneDigits_(telefono);
+  const targetNameLower = nombre.toLowerCase();
+
+  let foundRowIndex = -1;
+  for (let i = 1; i < values.length; i++) {
+    const rowPhone = String(values[i][0] || "").trim();
+    const rowName = String(values[i][1] || "").trim();
+    const rowDigits = normalizePhoneDigits_(rowPhone);
+
+    if (targetDigits && rowDigits && rowDigits === targetDigits) {
+      foundRowIndex = i + 1;
+      break;
+    }
+    if (!targetDigits && !rowDigits && targetNameLower && rowName.toLowerCase() === targetNameLower) {
+      foundRowIndex = i + 1;
+      break;
+    }
+  }
+
+  const esDireccionValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda";
+
+  if (foundRowIndex > 0) {
+    const currentRow = values[foundRowIndex - 1];
+    const nextPhone = telefono || String(currentRow[0] || "");
+    const nextName = nombre || String(currentRow[1] || "");
+    const nextDir = esDireccionValida ? direccion : String(currentRow[2] || direccion || "");
+    const currentTotal = Number(currentRow[3]) || 0;
+    const nextTotal = incrementCount ? (currentTotal + 1) : Math.max(1, currentTotal);
+
+    sheet.getRange(foundRowIndex, 1).setNumberFormat("@");
+    sheet.getRange(foundRowIndex, 1, 1, 5).setValues([[nextPhone, nextName, nextDir, nextTotal, ultimaCompra]]);
+
+    return {
+      Telefono: nextPhone,
+      Nombre: nextName,
+      Direccion: nextDir,
+      Total_Pedidos: nextTotal,
+      Ultima_Compra: ultimaCompra
+    };
+  }
+
+  const initialTotal = Math.max(1, Number(datos.Total_Pedidos) || 1);
+  const nextRowIndex = sheet.getLastRow() + 1;
+  sheet.getRange(nextRowIndex, 1).setNumberFormat("@");
+  sheet.getRange(nextRowIndex, 1, 1, 5).setValues([[telefono, nombre, direccion, initialTotal, ultimaCompra]]);
+
+  return {
+    Telefono: telefono,
+    Nombre: nombre,
+    Direccion: direccion,
+    Total_Pedidos: initialTotal,
+    Ultima_Compra: ultimaCompra
+  };
 }
 
 /* ============================================================================
@@ -496,6 +619,14 @@ function ensureSheetsInitialized_() {
     // Forzar formato texto en columna PIN para preservar ceros iniciales
     usuariosSheet.getRange(2, 4, defaultUserRows.length, 1).setNumberFormat("@");
     usuariosSheet.getRange(2, 1, defaultUserRows.length, HEADERS_USUARIOS.length).setValues(defaultUserRows);
+  }
+
+  let clientesSheet = ss.getSheetByName(SHEET_CLIENTES);
+  if (!clientesSheet) {
+    clientesSheet = ss.insertSheet(SHEET_CLIENTES);
+    clientesSheet.getRange(1, 1, 1, HEADERS_CLIENTES.length).setValues([HEADERS_CLIENTES]).setFontWeight("bold");
+    clientesSheet.setFrozenRows(1);
+    clientesSheet.getRange("A:A").setNumberFormat("@");
   }
 }
 

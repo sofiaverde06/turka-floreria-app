@@ -15,6 +15,7 @@ window.TURKA_CONFIG = {
   APP_TITLE: "TURKA Pedidos",
   CURRENCY: "$",
   LOCAL_STORAGE_KEY: "turka_floreria_pedidos_v1",
+  CLIENTS_STORAGE_KEY: "turka_floreria_clientes_v1",
   LAST_SYNC_KEY: "turka_floreria_last_sync_v1",
   SESSION_STORAGE_KEY: "turka_floreria_session_v1",
 

@@ -157,9 +157,16 @@
           <h2 id="titulo-caja" class="view-title">Caja Rápida</h2>
           <p class="view-subtitle mb-0">Toca los productos y guarda el pedido en segundos</p>
         </div>
-        <button id="btnLimpiarCaja" type="button" class="btn-clear-mini" aria-label="Limpiar pedido actual">
-          <i class="bi bi-arrow-counterclockwise"></i> Limpiar
-        </button>
+        <div class="intro-actions">
+          <button id="btnAbrirClientes" type="button" class="btn-clients-mini" aria-label="Abrir directorio de clientes frecuentes">
+            <i class="bi bi-people-fill"></i>
+            <span>Clientes</span>
+            <span id="cajaClientesCount" class="mini-count-pill">0</span>
+          </button>
+          <button id="btnLimpiarCaja" type="button" class="btn-clear-mini" aria-label="Limpiar pedido actual">
+            <i class="bi bi-arrow-counterclockwise"></i>
+          </button>
+        </div>
       </div>
 
       <!-- Selector Tipo de Entrega: Para Hoy vs Reserva (Fecha futura) -->
@@ -313,14 +320,27 @@
           </div>
         </div>
 
-        <div class="mb-3">
-          <label for="inputCliente" class="field-label">Nombre del Cliente *</label>
-          <input id="inputCliente" type="text" class="form-control turka-input" placeholder="Ej: María Pérez" autocomplete="name">
+        <!-- Banner de Cliente Frecuente seleccionado -->
+        <div id="frequentClientBanner" class="frequent-client-banner d-none" role="status" aria-live="polite">
+          <span class="fc-badge">
+            <i class="bi bi-patch-check-fill"></i>
+            <span id="frequentClientBadgeText">Cliente frecuente (#1 compra)</span>
+          </span>
+          <button id="btnLimpiarCliente" type="button" class="btn-clear-client">
+            <i class="bi bi-x-lg"></i> Limpiar datos
+          </button>
         </div>
 
-        <div class="mb-3">
+        <div class="mb-3 autocomplete-wrap">
+          <label for="inputCliente" class="field-label">Nombre del Cliente *</label>
+          <input id="inputCliente" type="text" class="form-control turka-input" placeholder="Ej: María Pérez (escribe para buscar)" autocomplete="off">
+          <div id="autocompleteCliente" class="autocomplete-list d-none" role="listbox" aria-label="Sugerencias de clientes por nombre"></div>
+        </div>
+
+        <div class="mb-3 autocomplete-wrap">
           <label for="inputTelefono" class="field-label">Teléfono (WhatsApp) *</label>
-          <input id="inputTelefono" type="tel" class="form-control turka-input" placeholder="Ej: 0991234567" autocomplete="tel">
+          <input id="inputTelefono" type="tel" class="form-control turka-input" placeholder="Ej: 0991234567 (escribe para buscar)" autocomplete="off">
+          <div id="autocompleteTelefono" class="autocomplete-list d-none" role="listbox" aria-label="Sugerencias de clientes por teléfono"></div>
         </div>
 
         <div class="mb-3">
@@ -499,6 +519,24 @@
         </div>
       </div>
 
+      <!-- Acceso rápido al Directorio de Clientes Frecuentes (Solo turka) -->
+      <div class="turka-card">
+        <div class="card-section-header justify-content-between mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-success-subtle text-success"><i class="bi bi-people-fill"></i></span>
+            <div>
+              <h3 class="section-label mb-0">Clientes Frecuentes</h3>
+              <small class="text-muted">Directorio guardado automáticamente al vender</small>
+            </div>
+          </div>
+          <span id="cierreClientesCount" class="badge rounded-pill text-bg-success fs-6 px-3 py-2">0</span>
+        </div>
+        <button id="btnAbrirClientesCierre" type="button" class="btn-open-clients-full">
+          <i class="bi bi-search"></i>
+          <span>Buscar Clientes y Crear Nuevo Pedido</span>
+        </button>
+      </div>
+
       <!-- Sincronización Manual con Google Sheets -->
       <div class="turka-card sync-card">
         <div class="sync-info">
@@ -562,6 +600,31 @@
     </button>
   </nav>
   </div><!-- /#appShell -->
+
+  <!-- Modal Directorio de Clientes Frecuentes (Solo usuario turka) -->
+  <div class="modal fade" id="clientesModal" tabindex="-1" aria-labelledby="clientesModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom py-3 px-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-success-subtle text-success"><i class="bi bi-people-fill"></i></span>
+            <div>
+              <h5 id="clientesModalTitle" class="modal-title fw-bold mb-0">Clientes Frecuentes</h5>
+              <small id="clientesModalSubtitle" class="text-muted">0 clientes guardados</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body bg-light p-3">
+          <div class="search-clients-wrap mb-3">
+            <i class="bi bi-search search-clients-icon"></i>
+            <input id="inputBuscarClientes" type="search" class="form-control turka-input ps-5" placeholder="Buscar por nombre, teléfono o dirección...">
+          </div>
+          <div id="clientesDirectoryList" class="clients-directory-stack"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Lightbox para ampliar fotos -->
   <div class="modal fade" id="photoModal" tabindex="-1" aria-hidden="true">
