@@ -16,7 +16,7 @@
     "¿Deseas agregar algo más? (chocolates, globo, peluche, etc.):",
     "¿Delivery o Pick Up?:",
     "Si es Delivery - Nombre y teléfono de quien recibe:",
-    "Dirección exacta y referencia:",
+    "Dirección exacta o envía tu Ubicación actual de WhatsApp:",
     "Fecha de entrega (Hoy o fecha):",
     "Método de pago:",
     "¿Lleva nota? (Sí/No):",
@@ -237,6 +237,9 @@
     els.inputCliente = document.getElementById("inputCliente");
     els.inputTelefono = document.getElementById("inputTelefono");
     els.inputDireccion = document.getElementById("inputDireccion");
+    els.btnPegarLinkMaps = document.getElementById("btnPegarLinkMaps");
+    els.mapsLinkDetectedPill = document.getElementById("mapsLinkDetectedPill");
+    els.inputReferenciaAdicional = document.getElementById("inputReferenciaAdicional");
     els.inputDedicatoria = document.getElementById("inputDedicatoria");
     els.cajaResumenItems = document.getElementById("cajaResumenItems");
     els.cajaTotalMonto = document.getElementById("cajaTotalMonto");
@@ -488,6 +491,10 @@
       }
       els.inputReceptor.value = [n, t].filter(Boolean).join(" — ");
     });
+
+    // Pegar link de Google Maps / Waze y detección en vivo
+    els.btnPegarLinkMaps.addEventListener("click", handlePasteMapsLink);
+    els.inputDireccion.addEventListener("input", updateMapsLinkBadgeUi);
 
     // Nota / Dedicatoria (No / Sí)
     els.noteToggleBtns.forEach((btn) => {
@@ -1285,7 +1292,10 @@
     const telefono = els.inputTelefono.value.trim();
     const isDelivery = state.caja.tipoEntrega === "delivery";
     const receptor = isDelivery ? els.inputReceptor.value.trim() : "";
-    const direccion = isDelivery ? els.inputDireccion.value.trim() : "Pick Up (Retiro en tienda)";
+    const rawDireccion = isDelivery ? els.inputDireccion.value.trim() : "Pick Up (Retiro en tienda)";
+    const linkUbicacion = isDelivery ? extractLocationUrl(rawDireccion) : "";
+    const referenciaAdicional = isDelivery ? els.inputReferenciaAdicional.value.trim() : "";
+    const direccion = rawDireccion;
     const llevaNota = state.caja.llevaNota;
     const dedicatoria = llevaNota ? (els.inputDedicatoria.value.trim() || "Sin nota") : "Sin nota";
 
@@ -1384,6 +1394,8 @@
       cliente,
       telefono,
       direccion,
+      Link_Ubicacion: linkUbicacion,
+      Referencia_Adicional: referenciaAdicional,
       dedicatoria,
       Lleva_Nota: llevaNota && dedicatoria !== "Sin nota",
       Tipo_Entrega: state.caja.tipoEntrega,
@@ -1467,7 +1479,8 @@
       : [
           `🚚 *Entrega:* ${order.entrega ? order.entrega.nombre : "Delivery"}`,
           ...(order.Receptor ? [`👤 *Recibe:* ${order.Receptor}`] : []),
-          `📍 *Dirección:* ${order.direccion}`
+          `📍 *Dirección / Ubicación:* ${order.Link_Ubicacion || order.direccion}`,
+          ...(order.Referencia_Adicional ? [`🏠 *Referencia:* ${order.Referencia_Adicional}`] : [])
         ];
 
     const tasa = Number(order.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0;
@@ -1545,6 +1558,8 @@
     els.inputFechaReserva.value = state.caja.fechaEntrega;
     els.inputMontoAbono.value = "";
     els.inputReceptor.value = "";
+    if (els.inputReferenciaAdicional) els.inputReferenciaAdicional.value = "";
+    if (els.mapsLinkDetectedPill) els.mapsLinkDetectedPill.classList.add("d-none");
     els.inputCustomExtraNombre.value = "";
     els.inputCustomExtraPrecio.value = "";
     els.customExtraForm.classList.add("d-none");
@@ -1565,6 +1580,54 @@
     renderCustomExtrasChips();
     renderCajaCatalogo();
     updateCajaLiveSummary();
+  }
+
+  /* ==========================================================================
+     ENLACES DE UBICACIÓN (GOOGLE MAPS / WAZE)
+     ========================================================================== */
+  function extractLocationUrl(text) {
+    if (!text) return "";
+    const matches = String(text).match(/https?:\/\/[^\s<>"']+/gi);
+    if (!matches) return "";
+    for (const rawUrl of matches) {
+      const cleaned = rawUrl.replace(/[.,;)\]]+$/, "");
+      const lower = cleaned.toLowerCase();
+      if (
+        lower.includes("maps.google.") ||
+        lower.includes("google.com/maps") ||
+        lower.includes("goo.gl/maps") ||
+        lower.includes("maps.app.goo.gl") ||
+        lower.includes("waze.com")
+      ) {
+        return cleaned;
+      }
+    }
+    return "";
+  }
+
+  function updateMapsLinkBadgeUi() {
+    if (!els.mapsLinkDetectedPill) return;
+    const found = Boolean(extractLocationUrl(els.inputDireccion.value));
+    els.mapsLinkDetectedPill.classList.toggle("d-none", !found);
+  }
+
+  async function handlePasteMapsLink() {
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (text) {
+          const url = extractLocationUrl(text);
+          els.inputDireccion.value = url || text;
+          updateMapsLinkBadgeUi();
+          showToast(url ? "Link de ubicación pegado correctamente 📍" : "Texto pegado en dirección", "success");
+          return;
+        }
+      }
+    } catch (_) {
+      // Fallback manual
+    }
+    els.inputDireccion.focus();
+    showToast("Mantén presionado el campo Dirección y toca Pegar", "info");
   }
 
   /* ==========================================================================
@@ -1643,11 +1706,19 @@
       tipoEntrega: "",
       receptor: "",
       direccion: "",
+      linkUbicacion: "",
+      referenciaAdicional: "",
       fecha: "",
       metodoPago: "",
       llevaNota: "",
       notaTexto: ""
     };
+
+    // Extraer cualquier enlace de Google Maps / Waze del mensaje completo sin romper el resto
+    const globalLocUrl = extractLocationUrl(rawText);
+    if (globalLocUrl) {
+      result.linkUbicacion = globalLocUrl;
+    }
 
     const lines = String(rawText || "").split(/\r?\n/);
     let lastField = null;
@@ -1663,10 +1734,14 @@
         return "receptor";
       }
       if (clean.includes("nombre") || clean.includes("cliente")) return "nombre";
-      if (clean.includes("telefono") || clean.includes("celular") || clean.includes("whatsapp") || clean.includes("numero")) {
+      if (clean.includes("telefono") || clean.includes("celular") || clean.includes("whatsapp") && !clean.includes("ubicacion") && !clean.includes("direccion") || clean.includes("numero")) {
         return "telefono";
       }
-      if (clean.includes("pedido") || clean.includes("codigo") || clean.includes("referencia") && !clean.includes("direccion") || clean.includes("promo") || clean.includes("arreglo") || clean.includes("ramo") || clean === "ref") {
+      if (clean.includes("referencia adicional")) return "referenciaAdicional";
+      if (clean.includes("direccion") || clean.includes("ubicacion") || clean.includes("maps") || clean.includes("waze")) {
+        return "direccion";
+      }
+      if (clean.includes("pedido") || clean.includes("codigo") || (clean.includes("referencia") && !clean.includes("direccion")) || clean.includes("promo") || clean.includes("arreglo") || clean.includes("ramo") || clean === "ref") {
         return "pedido";
       }
       if (clean.includes("agregar") || clean.includes("algo mas") || clean.includes("extra") || clean.includes("adicional")) {
@@ -1675,9 +1750,6 @@
       if (clean.includes("fecha") || clean.includes("para cuando")) return "fecha";
       if (clean.includes("delivery o pick") || clean.includes("pick up") || clean.includes("pickup") || clean.includes("tipo de entrega") || clean === "entrega") {
         return "tipoEntrega";
-      }
-      if (clean.includes("direccion") || clean.includes("referencia") || clean.includes("ubicacion")) {
-        return "direccion";
       }
       if (clean.includes("metodo de pago") || clean.includes("como paga") || clean.includes("pago")) {
         return "metodoPago";
@@ -1697,6 +1769,14 @@
 
       const normLine = normalizeSearchText(line);
       if (normLine.includes("pedido turka")) {
+        lastField = null;
+        continue;
+      }
+
+      // Si la línea es únicamente una URL de Maps/Waze (ej. pin enviado aparte), no la confundas con "label: value"
+      const lineOnlyUrl = extractLocationUrl(line);
+      if (lineOnlyUrl && line.replace(lineOnlyUrl, "").trim() === "") {
+        result.linkUbicacion = lineOnlyUrl;
         lastField = null;
         continue;
       }
@@ -1955,13 +2035,38 @@
       els.inputReceptor.value = parsed.receptor.trim();
       filledCount += 1;
     }
-    if (parsed.direccion && !isNegativeAnswer(parsed.direccion)) {
+
+    // Dirección y/o enlace directo de Maps/Waze + Referencia adicional
+    if (parsed.linkUbicacion) {
+      els.inputDireccion.value = parsed.linkUbicacion;
+      updateMapsLinkBadgeUi();
+      if (state.caja.tipoEntrega !== "pickup") {
+        state.caja.tipoEntrega = "delivery";
+      }
+      filledCount += 1;
+
+      // Si además escribió detalles junto al link en la línea de dirección, colocarlos en Referencia adicional
+      const extraTextDir = (parsed.direccion || "")
+        .replace(parsed.linkUbicacion, "")
+        .replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, "")
+        .trim();
+      const combinedRef = [parsed.referenciaAdicional, extraTextDir].filter((t) => t && !isNegativeAnswer(t)).join(" • ");
+      if (combinedRef && els.inputReferenciaAdicional) {
+        els.inputReferenciaAdicional.value = combinedRef;
+      }
+    } else if (parsed.direccion && !isNegativeAnswer(parsed.direccion)) {
       els.inputDireccion.value = parsed.direccion.trim();
+      updateMapsLinkBadgeUi();
       filledCount += 1;
       const dirNorm = normalizeSearchText(`${parsed.direccion} ${parsed.tipoEntrega}`);
       if (dirNorm.includes("norte")) state.caja.entregaId = "delivery_norte";
       else if (dirNorm.includes("sur") || dirNorm.includes("valle")) state.caja.entregaId = "delivery_sur";
       else state.caja.entregaId = "delivery_centro";
+    }
+
+    if (!parsed.linkUbicacion && parsed.referenciaAdicional && !isNegativeAnswer(parsed.referenciaAdicional) && els.inputReferenciaAdicional) {
+      els.inputReferenciaAdicional.value = parsed.referenciaAdicional.trim();
+      filledCount += 1;
     }
 
     // 5. Fecha de entrega (Hoy vs Reserva futura)
@@ -2052,7 +2157,7 @@
 
     const entregaTexto = order.Tipo_Entrega === "pickup"
       ? "🛍️ Pick Up (Retiro en tienda)"
-      : `🚚 ${order.entrega ? order.entrega.nombre : "Delivery"} — ${order.direccion}`;
+      : `🚚 ${order.entrega ? order.entrega.nombre : "Delivery"} — ${order.Link_Ubicacion ? "📍 Pin Google Maps / Waze" : order.direccion}`;
 
     const fechaTexto = order.es_reserva && order.Fecha_Entrega
       ? `📅 Reserva: ${formatHumanDate(order.Fecha_Entrega)} (${order.Hora_Entrega || "Mañana"})`
@@ -2136,6 +2241,12 @@
           <span class="carta-row-label">Entrega</span>
           <span class="carta-row-val">${escapeHtml(entregaTexto)}</span>
         </div>
+        ${order.Referencia_Adicional ? `
+          <div class="carta-row">
+            <span class="carta-row-label">Referencia</span>
+            <span class="carta-row-val">${escapeHtml(order.Referencia_Adicional)}</span>
+          </div>
+        ` : ""}
         <div class="carta-row border-0 pb-0">
           <span class="carta-row-label">Pago</span>
           <span class="carta-row-val">${escapeHtml(order.Metodo_Pago || "Pago Móvil")} • ${escapeHtml(pagoEstadoTexto)}</span>
@@ -3108,7 +3219,10 @@
     }
 
     els.repartoList.innerHTML = enRuta.map((order) => {
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.direccion || "")}`;
+      const directLocUrl = order.Link_Ubicacion || extractLocationUrl(order.direccion || "");
+      const mapsUrl = directLocUrl
+        ? directLocUrl
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.direccion || "")}`;
       const cleanPhone = (order.telefono || "").replace(/[^\d+]/g, "");
       const waPhone = cleanPhone.replace(/^\+/, "");
       const waText = encodeURIComponent(`Hola ${order.cliente}, somos de Florería ${CFG.BRAND_NAME} 🌸. Vamos en camino con tu pedido #${order.id}.`);
@@ -3148,7 +3262,11 @@
 
           <div class="reparto-address-box">
             <i class="bi bi-geo-alt-fill text-danger fs-5"></i>
-            <span>${escapeHtml(order.direccion)}</span>
+            <div class="flex-grow-1">
+              ${directLocUrl ? `<div class="reparto-pin-badge"><i class="bi bi-pin-map-fill"></i> Pin directo de Maps / Waze</div>` : ""}
+              <div style="word-break: break-word;">${escapeHtml(order.direccion)}</div>
+              ${order.Referencia_Adicional ? `<div class="reparto-ref-extra"><i class="bi bi-house-door-fill text-primary me-1"></i>Ref: ${escapeHtml(order.Referencia_Adicional)}</div>` : ""}
+            </div>
           </div>
 
           <div class="reparto-actions">

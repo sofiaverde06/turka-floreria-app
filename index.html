@@ -25,7 +25,7 @@
   <!-- Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
   <!-- Estilos personalizados TURKA -->
-  <link rel="stylesheet" href="./styles.css?v=8">
+  <link rel="stylesheet" href="./styles.css?v=9">
 </head>
 <body>
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
@@ -409,8 +409,22 @@
           </div>
 
           <div class="mb-3">
-            <label for="inputDireccion" class="field-label">Dirección exacta / Referencia *</label>
-            <textarea id="inputDireccion" rows="2" class="form-control turka-input" placeholder="Ej: Av. Principal y 9 de Octubre, edificio azul, portón negro"></textarea>
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+              <label for="inputDireccion" class="field-label mb-0">Dirección exacta o Link de Maps *</label>
+              <button id="btnPegarLinkMaps" type="button" class="btn-chip-maps">
+                <i class="bi bi-geo-alt-fill"></i> Pegar link de Maps
+              </button>
+            </div>
+            <textarea id="inputDireccion" rows="2" class="form-control turka-input" placeholder="Ej: Av. Principal... o pega https://maps.app.goo.gl/..."></textarea>
+            <div id="mapsLinkDetectedPill" class="maps-link-pill d-none">
+              <i class="bi bi-pin-map-fill"></i>
+              <span>Pin directo de Google Maps / Waze detectado</span>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="inputReferenciaAdicional" class="field-label">Referencia adicional <span class="text-muted fw-normal">(opcional)</span></label>
+            <input id="inputReferenciaAdicional" type="text" class="form-control turka-input" placeholder="Ej: portón negro, frente a la farmacia">
           </div>
 
           <div>
@@ -1051,7 +1065,7 @@
   <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
   <!-- Configuración y Lógica TURKA -->
-  <script src="./config.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./config.js?v=9"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>

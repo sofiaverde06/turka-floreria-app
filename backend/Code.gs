@@ -50,7 +50,9 @@ const HEADERS_PEDIDOS = [
   "Lleva_Nota",
   "Submetodo_Pago",
   "Tasa_Dia",
-  "Total_Bs"
+  "Total_Bs",
+  "Link_Ubicacion",
+  "Referencia_Adicional"
 ];
 
 const HEADERS_CATALOGO = ["tipo", "id", "Ref", "nombre", "precio", "etiqueta", "icono", "foto_url", "activo"];
@@ -303,6 +305,8 @@ function getPedidos_() {
       Submetodo_Pago: String(row[25] || ""),
       Tasa_Dia: Number(row[26]) || 0,
       Total_Bs: Number(row[27]) || 0,
+      Link_Ubicacion: String(row[28] || ""),
+      Referencia_Adicional: String(row[29] || ""),
       sincronizado: true
     });
   }
@@ -374,7 +378,9 @@ function crearPedido_(pedido) {
     (pedido.Lleva_Nota || pedido.lleva_nota) ? "SI" : "NO",
     String(pedido.Submetodo_Pago || pedido.submetodo_pago || ""),
     Number(pedido.Tasa_Dia || 0) || 0,
-    Number(pedido.Total_Bs || 0) || 0
+    Number(pedido.Total_Bs || 0) || 0,
+    String(pedido.Link_Ubicacion || pedido.link_ubicacion || ""),
+    String(pedido.Referencia_Adicional || pedido.referencia_adicional || "")
   ];
 
   sheet.appendRow(row);
