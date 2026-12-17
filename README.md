@@ -10,7 +10,7 @@ Al abrir la app se muestra un selector táctil de usuario + teclado numérico de
 
 | Usuario | Rol | PIN inicial | Acceso |
 | --- | --- | --- | --- |
-| `turka` | Atención al cliente y Admin | `1111` | Las 4 pestañas (`Caja`, `Taller`, `Reparto`, `Cierre`). Entra directo a `Caja`. |
+| `turka` | Atención al cliente y Admin | `1111` | Acceso total a las 5 pestañas (`Caja`, `Taller`, `Reparto`, `Inventario`, `Cierre`) + agenda de `Clientes`. Entra directo a `Caja`. |
 | `armador` | Florista / Taller | `2222` | Solo `Taller` (`En Armado` y `Entregados Hoy`), sin precios visibles y botón único `Listo para Envío`. |
 | `delivery` | Repartidor | `3333` | Solo `Reparto` (`En Camino`) con `Abrir Maps`, `Llamar / WhatsApp` y `Tomar Foto y Entregar`. |
 
@@ -20,30 +20,40 @@ Al abrir la app se muestra un selector táctil de usuario + teclado numérico de
 
 ## ✨ Vistas y Funcionalidades
 
-1. **Caja Rápida (`Caja`)**
-   - Selector táctil **`Para Hoy`** vs **`Reserva (Fecha futura)`** con fecha mínima desde mañana, franja horaria (`Mañana`, `Mediodía`, `Tarde`) y estado de pago (`Pagado Total`, `Abono` con cálculo automático de saldo pendiente, o `Por Pagar`).
-   - **Clientes frecuentes con autocompletado en vivo:** Al escribir 2+ letras/números en `Nombre del Cliente` o `Teléfono`, sugiere clientes previos con su teléfono, dirección y cantidad de pedidos; al tocar una sugerencia rellena automáticamente los datos, muestra el badge **`Cliente frecuente (#X compras)`** y botón **`Limpiar datos`**.
-   - **Directorio buscable de `Clientes` (solo `turka`):** Accesible desde el encabezado de `Caja Rápida` y desde `Cierre`, con botón **`Nuevo Pedido`** para iniciar una compra con los datos pre-llenados.
-   - Guardado automático en `localStorage` y en la hoja **`Clientes`** (`Telefono | Nombre | Direccion | Total_Pedidos | Ultima_Compra`) de Google Sheets sin duplicar filas.
-   - Botonera táctil gigante por categorías: **Arreglos / Promos**, **Extras** y **Entrega**, con cálculo de total en tiempo real.
-   - Subida de foto de referencia (ej. captura de Estado de WhatsApp) con compresión automática en Canvas (máx. `800px`) a Base64.
-   - Campos mínimos y selector rápido de origen (`Estado WhatsApp` vs `Catálogo`).
-   - Botón gigante **`GUARDAR Y COPIAR RESUMEN`**: registra el pedido y copia automáticamente al portapapeles el mensaje listo para WhatsApp (incluyendo fecha programada, abono y saldo pendiente cuando es reserva).
+1. **Caja Rápida (`Caja` — Flujo secuencial de 7 bloques)**
+   1. **Datos del Cliente:** `Nombre y Apellido` + `Número de Teléfono` con autocompletado en vivo de clientes frecuentes (`Cliente frecuente (#X compras)` + `Limpiar datos`), origen (`Estado WhatsApp` / `Catálogo`) y acceso rápido al directorio buscable `Clientes`.
+   2. **El Pedido:** Cuadrícula visual de **tarjetas con foto** para promociones y arreglos principales, botón **`+ Subir / Pegar foto de promo`** (compresión Canvas máx. `800px`) y selector **`¿Para cuándo es?`** (`Para Hoy` o `Reserva - Fecha futura` con calendario y franja `Mañana / Mediodía / Tarde`).
+   3. **¿Quiere algo más?:** Botones de 1 toque (`+ Chocolates`, `+ Globo`, `+ Peluche`, `+ Tarjeta extra`) vinculados visualmente al stock en `Inventario`, más **`+ Agregar otro producto`** libre con nombre y precio.
+   4. **Tipo de Entrega:** Interruptor **`🚚 Delivery`** (despliega obligatoriamente nombre/teléfono de quien recibe, dirección exacta y zona/costo) vs **`🛍️ Pick Up (Retiro)`** (oculta campos de envío).
+   5. **¿Cómo paga?:** `Transferencia`, `Pago Móvil / Zelle`, `Efectivo`, `Punto / Tarjeta` (y en Reservas, selector de `Pagado Total`, `Abono` con cálculo automático de saldo pendiente, o `Por Pagar`).
+   6. **¿Lleva nota?:** Botones `No` / `Sí` (solo si marca `Sí` muestra el campo de dedicatoria).
+   7. **Total en vivo + `GUARDAR Y COPIAR RESUMEN`:** Guarda el pedido, actualiza la hoja `Clientes` sin duplicar y copia el resumen formateado listo para WhatsApp.
 
 2. **Pizarra Visual de Taller (`Taller`)**
-   - Filtros superiores tipo semáforo con contadores en vivo: 🔴 `Por Pagar`, 🔵 `En Armado`, 🟣 `En Camino`, 🟢 `Entregados` y 📅 `Reservas` (próximas fechas ordenadas de la más cercana a la más lejana).
-   - Las reservas futuras no se mezclan con los pedidos de hoy y bajan automáticamente a la cola del día (`En Armado` o `Por Pagar`) con la etiqueta **`ES RESERVA`** el día programado.
-   - Tarjetas visuales grandes con foto destacada del arreglo, etiqueta de origen, badges amarillos de extras (`CON CHOCOLATES`, `CON GLOBO`, `CON PELUCHE`), dedicatoria en tipografía grande y botón de avance secuencial.
+   - Filtros semáforo con contadores en vivo: 🔴 `Por Pagar`, 🔵 `En Armado`, 🟣 `En Camino`, 🟢 `Entregados` y 📅 `Reservas` (ordenadas de la fecha más cercana a la más lejana).
+   - Para **`armador`**: tarjeta visual centrada en la **foto grande de la promo**, acompañada únicamente de extras visibles, dedicatoria grande (o `Sin nota`) y el botón único **`Listo para Envío`** (sin precios ni dinero).
 
 3. **Reparto y Entregas (`Reparto`)**
-   - Lista filtrada exclusivamente con pedidos `En Camino` del día de hoy (nunca muestra reservas futuras antes de fecha).
-   - Botones táctiles de **Abrir Maps**, **Llamar**, **WhatsApp** y **Tomar Foto y Entregar** (abre la cámara trasera, comprime la evidencia y marca el pedido como `entregado`).
+   - Lista filtrada exclusivamente con pedidos `En Camino` del día de hoy (nunca muestra reservas futuras antes de fecha), indicando receptor, dirección y acciones **`Abrir Maps`**, **`Llamar`**, **`WhatsApp`** y **`Tomar Foto y Entregar`**.
 
-4. **Cierre y Control (`Cierre`)**
+4. **Inventario (`Inventario` — Solo `turka`)**
+   - Categorías tipo píldora: `Todo`, `Flores`, `Productos` e `Insumos`, más buscador en tiempo real.
+   - Alerta visual **`STOCK BAJO`** cuando `Stock Actual <= Stock Mínimo` con contador y filtro rápido superior.
+   - Botones táctiles **`−`** y **`+`** en cada tarjeta para entradas/salidas en 1 toque, además de **`+ Agregar Item`**, editar y eliminar.
+
+5. **Cierre y Control (`Cierre` — Solo `turka`)**
    - 3 KPIs grandes del día: `Vendido Hoy ($)`, `Por Cobrar ($)` y `Pedidos Hoy`.
-   - Tarjeta dedicada de **`Reservas Activas`** con cantidad agendada, **Abonos Recibidos ($)** y **Saldos Pendientes ($)** separados de las ventas del día.
-   - Comparativa visual con barras de progreso entre ventas de **Estados de WhatsApp** vs **Catálogo**.
-   - Historial del día y botón de sincronización manual con Google Sheets.
+   - Tarjeta dedicada **`Reservas Activas`** (cantidad agendada, `Abonos Recibidos` y `Saldos Pendientes`), comparativa **Estados de WhatsApp vs Catálogo**, directorio de `Clientes`, historial del día y sincronización con Google Sheets.
+
+---
+
+## 🗄️ Hojas de Google Sheets creadas automáticamente por `backend/Code.gs`
+
+- **`Pedidos`:** `id`, `fecha_iso`, `cliente`, `telefono`, `direccion`, `dedicatoria`, `origen`, `arreglos_json`, `extras_json`, `entrega_json`, `total`, `estado`, `foto_referencia_url`, `foto_entrega_url`, `fecha_entrega_real`, `Fecha_Entrega`, `Hora_Entrega`, `Abono`, `Saldo_Pendiente`, `es_reserva`, `estado_pago`, `Tipo_Entrega`, `Receptor`, `Metodo_Pago`, `Lleva_Nota`.
+- **`Clientes`:** `Telefono`, `Nombre`, `Direccion`, `Total_Pedidos`, `Ultima_Compra`.
+- **`Inventario`:** `ID`, `Nombre`, `Categoria`, `Unidad`, `Stock_Actual`, `Stock_Minimo`, `Costo_Unitario`, `Precio_Venta`, `Ultima_Actualizacion`.
+- **`Catalogo`:** `tipo`, `id`, `nombre`, `precio`, `etiqueta`, `icono`, `activo`.
+- **`Usuarios`:** `usuario`, `rol`, `etiqueta`, `pin`, `activo`.
 
 ---
 

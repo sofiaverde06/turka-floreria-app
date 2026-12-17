@@ -49,6 +49,9 @@
     catalogo: structuredCloneFallback(CFG.CATALOGO),
     pedidos: [],
     clientes: [],
+    inventario: [],
+    invCategory: "Todo",
+    invOnlyLowStock: false,
     selectedFrequentClient: null,
     // Carrito actual en Caja Rápida
     caja: {
@@ -57,8 +60,12 @@
       horaEntrega: "Mañana",
       estadoPago: "pagado_total", // "pagado_total" | "abono" | "por_pagar"
       montoAbono: 0,
+      tipoEntrega: "delivery", // "delivery" | "pickup"
+      metodoPago: "Transferencia",
+      llevaNota: false,
       arreglos: {}, // { id: cantidad }
       extras: new Set(),
+      customExtras: [], // [{ id, nombre, etiqueta, precio }]
       entregaId: "delivery_centro",
       origen: "Estado WhatsApp",
       fotoReferenciaBase64: ""
@@ -79,10 +86,14 @@
     initReservationDateInput();
     loadLocalOrders();
     loadLocalClients();
+    loadLocalInventory();
     bindEvents();
     registerServiceWorker();
     updateConnectionBadge();
+    renderPaymentMethods();
     renderCajaCatalogo();
+    syncDeliveryModeUi();
+    syncNoteToggleUi();
     updateCajaLiveSummary();
     updateClientsCounters();
     restoreSessionOrShowLogin();
@@ -114,6 +125,7 @@
     // Caja
     els.scheduleBtns = document.querySelectorAll(".schedule-btn");
     els.reservaPanel = document.getElementById("reservaPanel");
+    els.reservaPaymentWrap = document.getElementById("reservaPaymentWrap");
     els.inputFechaReserva = document.getElementById("inputFechaReserva");
     els.slotBtns = document.querySelectorAll(".slot-btn");
     els.paystateBtns = document.querySelectorAll(".paystate-btn");
@@ -123,7 +135,20 @@
     els.cajaSaldoPendiente = document.getElementById("cajaSaldoPendiente");
     els.gridArreglos = document.getElementById("gridArreglos");
     els.gridExtras = document.getElementById("gridExtras");
+    els.customExtrasChips = document.getElementById("customExtrasChips");
+    els.btnToggleCustomExtra = document.getElementById("btnToggleCustomExtra");
+    els.customExtraForm = document.getElementById("customExtraForm");
+    els.inputCustomExtraNombre = document.getElementById("inputCustomExtraNombre");
+    els.inputCustomExtraPrecio = document.getElementById("inputCustomExtraPrecio");
+    els.btnConfirmCustomExtra = document.getElementById("btnConfirmCustomExtra");
+    els.deliveryModeBtns = document.querySelectorAll(".delivery-mode-btn");
+    els.deliveryDetailsWrap = document.getElementById("deliveryDetailsWrap");
+    els.inputReceptor = document.getElementById("inputReceptor");
+    els.btnCopiarMismoCliente = document.getElementById("btnCopiarMismoCliente");
     els.gridEntregas = document.getElementById("gridEntregas");
+    els.gridMetodoPago = document.getElementById("gridMetodoPago");
+    els.noteToggleBtns = document.querySelectorAll(".note-toggle-btn");
+    els.notaTextoWrap = document.getElementById("notaTextoWrap");
     els.btnAbrirClientes = document.getElementById("btnAbrirClientes");
     els.cajaClientesCount = document.getElementById("cajaClientesCount");
     els.btnLimpiarCaja = document.getElementById("btnLimpiarCaja");
@@ -179,11 +204,32 @@
     els.historialCountBadge = document.getElementById("historialCountBadge");
     els.cierreHistorialList = document.getElementById("cierreHistorialList");
 
+    // Inventario
+    els.btnAgregarInvItem = document.getElementById("btnAgregarInvItem");
+    els.invLowStockBanner = document.getElementById("invLowStockBanner");
+    els.invLowStockText = document.getElementById("invLowStockText");
+    els.btnFilterLowStock = document.getElementById("btnFilterLowStock");
+    els.inputBuscarInventario = document.getElementById("inputBuscarInventario");
+    els.invCatPills = document.querySelectorAll(".inv-cat-pill");
+    els.inventarioList = document.getElementById("inventarioList");
+    els.inventarioModalEl = document.getElementById("inventarioModal");
+    els.inventarioModalTitle = document.getElementById("inventarioModalTitle");
+    els.invFormId = document.getElementById("invFormId");
+    els.invFormNombre = document.getElementById("invFormNombre");
+    els.invFormCategoria = document.getElementById("invFormCategoria");
+    els.invFormUnidad = document.getElementById("invFormUnidad");
+    els.invFormStock = document.getElementById("invFormStock");
+    els.invFormMinimo = document.getElementById("invFormMinimo");
+    els.invFormCosto = document.getElementById("invFormCosto");
+    els.invFormPrecio = document.getElementById("invFormPrecio");
+    els.btnGuardarInvItem = document.getElementById("btnGuardarInvItem");
+
     // Navegación y badges
     els.navTabs = document.querySelectorAll(".nav-tab");
     els.views = document.querySelectorAll(".app-view");
     els.navBadgeTaller = document.getElementById("navBadgeTaller");
     els.navBadgeReparto = document.getElementById("navBadgeReparto");
+    els.navBadgeInventario = document.getElementById("navBadgeInventario");
 
     // Modal clientes, modal foto y toasts
     els.clientesModalEl = document.getElementById("clientesModal");
@@ -299,6 +345,84 @@
       state.caja.montoAbono = half;
       els.inputMontoAbono.value = half > 0 ? String(half) : "";
       updateCajaLiveSummary();
+    });
+
+    // Producto extra personalizado
+    els.btnToggleCustomExtra.addEventListener("click", () => {
+      els.customExtraForm.classList.toggle("d-none");
+      if (!els.customExtraForm.classList.contains("d-none")) {
+        els.inputCustomExtraNombre.focus();
+      }
+    });
+    els.btnConfirmCustomExtra.addEventListener("click", handleAddCustomExtra);
+
+    // Tipo de entrega: Delivery vs Pick Up
+    els.deliveryModeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.tipoEntrega = btn.dataset.deliveryMode;
+        syncDeliveryModeUi();
+        updateCajaLiveSummary();
+      });
+    });
+
+    // Copiar comprador a receptor en Delivery
+    els.btnCopiarMismoCliente.addEventListener("click", () => {
+      const n = els.inputCliente.value.trim();
+      const t = els.inputTelefono.value.trim();
+      if (!n && !t) {
+        showToast("Escribe primero el nombre o teléfono del cliente", "warning");
+        return;
+      }
+      els.inputReceptor.value = [n, t].filter(Boolean).join(" — ");
+    });
+
+    // Nota / Dedicatoria (No / Sí)
+    els.noteToggleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.llevaNota = btn.dataset.llevaNota === "si";
+        syncNoteToggleUi();
+        if (state.caja.llevaNota) {
+          els.inputDedicatoria.focus();
+        }
+      });
+    });
+
+    // Pegar foto de promo desde portapapeles (Ctrl+V o pegar imagen)
+    window.addEventListener("paste", (e) => {
+      if (state.currentView !== "caja" || !isAdmin()) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            processReferencePhotoFile(file);
+            break;
+          }
+        }
+      }
+    });
+
+    // Inventario (solo turka)
+    els.btnAgregarInvItem.addEventListener("click", () => openInventarioModal(null));
+    els.btnGuardarInvItem.addEventListener("click", handleSaveInventarioItem);
+    els.inputBuscarInventario.addEventListener("input", renderInventario);
+    els.invCatPills.forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.invCategory = pill.dataset.invCat;
+        state.invOnlyLowStock = false;
+        els.invCatPills.forEach((p) => {
+          const active = p === pill;
+          p.classList.toggle("active", active);
+          p.setAttribute("aria-selected", String(active));
+        });
+        renderInventario();
+      });
+    });
+    els.btnFilterLowStock.addEventListener("click", () => {
+      state.invOnlyLowStock = !state.invOnlyLowStock;
+      els.btnFilterLowStock.textContent = state.invOnlyLowStock ? "Ver todos" : "Ver bajos";
+      renderInventario();
     });
 
     // Limpiar Caja
@@ -540,6 +664,7 @@
       tab.classList.toggle("d-none", !canAccess);
     });
     els.bottomNav.classList.toggle("single-tab", allowed.length === 1);
+    els.bottomNav.classList.toggle("five-tabs", allowed.length === 5);
 
     // Configurar filtros del Taller según rol
     configureTallerPermissionsForRole();
@@ -673,6 +798,9 @@
     });
 
     els.reservaPanel.classList.toggle("d-none", !isReserva);
+    if (els.reservaPaymentWrap) {
+      els.reservaPaymentWrap.classList.toggle("d-none", !isReserva);
+    }
 
     if (isReserva) {
       const tomorrow = getTomorrowYMD();
@@ -698,43 +826,154 @@
     els.abonoInputWrap.classList.toggle("d-none", !(isReserva && state.caja.estadoPago === "abono"));
   }
 
+  function syncDeliveryModeUi() {
+    const isDelivery = state.caja.tipoEntrega === "delivery";
+    els.deliveryModeBtns.forEach((b) => {
+      const active = b.dataset.deliveryMode === state.caja.tipoEntrega;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    els.deliveryDetailsWrap.classList.toggle("d-none", !isDelivery);
+  }
+
+  function syncNoteToggleUi() {
+    els.noteToggleBtns.forEach((b) => {
+      const active = (b.dataset.llevaNota === "si") === state.caja.llevaNota;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    els.notaTextoWrap.classList.toggle("d-none", !state.caja.llevaNota);
+  }
+
+  function renderPaymentMethods() {
+    const methods = CFG.METODOS_PAGO || [];
+    els.gridMetodoPago.innerHTML = methods.map((m) => {
+      const active = state.caja.metodoPago === m.id;
+      return `
+        <button type="button" class="pay-method-btn ${active ? "active" : ""}" data-pay-method="${escapeAttr(m.id)}" aria-pressed="${active}">
+          <i class="bi ${escapeHtml(m.icono || "bi-wallet2")}"></i>
+          <span>${escapeHtml(m.label)}</span>
+        </button>
+      `;
+    }).join("");
+
+    els.gridMetodoPago.querySelectorAll("[data-pay-method]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.metodoPago = btn.dataset.payMethod;
+        renderPaymentMethods();
+      });
+    });
+  }
+
+  function handleAddCustomExtra() {
+    const nombre = els.inputCustomExtraNombre.value.trim();
+    const precio = Math.max(0, Number(els.inputCustomExtraPrecio.value) || 0);
+    if (!nombre) {
+      showToast("Escribe el nombre del producto extra", "warning");
+      els.inputCustomExtraNombre.focus();
+      return;
+    }
+
+    state.caja.customExtras.push({
+      id: `custom_${Date.now()}`,
+      nombre,
+      etiqueta: `+ ${nombre.toUpperCase()}`,
+      precio
+    });
+
+    els.inputCustomExtraNombre.value = "";
+    els.inputCustomExtraPrecio.value = "";
+    els.customExtraForm.classList.add("d-none");
+    renderCustomExtrasChips();
+    updateCajaLiveSummary();
+    showToast(`"${nombre}" sumado al pedido`, "success");
+  }
+
+  function renderCustomExtrasChips() {
+    if (!state.caja.customExtras.length) {
+      els.customExtrasChips.classList.add("d-none");
+      els.customExtrasChips.innerHTML = "";
+      return;
+    }
+    els.customExtrasChips.classList.remove("d-none");
+    els.customExtrasChips.innerHTML = state.caja.customExtras.map((ex, idx) => `
+      <span class="custom-extra-chip">
+        <span>+ ${escapeHtml(ex.nombre)} (${formatMoney(ex.precio)})</span>
+        <button type="button" data-remove-custom-idx="${idx}" aria-label="Quitar ${escapeAttr(ex.nombre)}">×</button>
+      </span>
+    `).join("");
+
+    els.customExtrasChips.querySelectorAll("[data-remove-custom-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.customExtras.splice(Number(btn.dataset.removeCustomIdx), 1);
+        renderCustomExtrasChips();
+        updateCajaLiveSummary();
+      });
+    });
+  }
+
+  function findLinkedInventoryForExtra(extra) {
+    if (!state.inventario || !state.inventario.length) return null;
+    if (extra.inventarioId) {
+      const byId = state.inventario.find((i) => i.ID === extra.inventarioId);
+      if (byId) return byId;
+    }
+    const q = normalizeSearchText(extra.nombre);
+    return state.inventario.find((i) => normalizeSearchText(i.Nombre).includes(q)) || null;
+  }
+
   function renderCajaCatalogo() {
-    // 1. Arreglos / Promos
+    // 1. Arreglos / Promos con tarjetas visuales de foto
     els.gridArreglos.innerHTML = state.catalogo.arreglos.map((item) => {
       const qty = state.caja.arreglos[item.id] || 0;
       const isActive = qty > 0;
+      const fallbackPhoto = makeDemoBouquetSvg(item.nombre, "#16A34A", "#DCFCE7");
+      const fotoSrc = item.foto || fallbackPhoto;
       return `
-        <div class="touch-btn ${isActive ? "active" : ""}" role="button" tabindex="0" data-type="arreglo" data-id="${escapeHtml(item.id)}">
-          <span class="tb-check"><i class="bi bi-check-lg"></i></span>
-          <i class="bi ${escapeHtml(item.icono || "bi-flower1")} tb-icon"></i>
-          <span class="tb-name">${escapeHtml(item.nombre)}</span>
-          <span class="tb-price">${formatMoney(item.precio)}</span>
-          ${isActive ? `
-            <div class="qty-pill" data-qty-wrap="true">
-              <button type="button" class="qty-step-btn" data-qty-action="dec" data-id="${escapeHtml(item.id)}" aria-label="Quitar uno">−</button>
-              <span class="qty-val">${qty}</span>
-              <button type="button" class="qty-step-btn" data-qty-action="inc" data-id="${escapeHtml(item.id)}" aria-label="Agregar uno">+</button>
+        <div class="promo-card-btn ${isActive ? "active" : ""}" role="button" tabindex="0" data-type="arreglo" data-id="${escapeHtml(item.id)}">
+          <div class="promo-card-img-wrap">
+            <img src="${escapeAttr(fotoSrc)}" alt="${escapeAttr(item.nombre)}" loading="lazy">
+            <span class="promo-card-check"><i class="bi bi-check-lg"></i></span>
+          </div>
+          <div class="promo-card-body">
+            <span class="promo-card-name">${escapeHtml(item.nombre)}</span>
+            <div class="d-flex align-items-center justify-content-between gap-1">
+              <span class="promo-card-price">${formatMoney(item.precio)}</span>
+              ${isActive ? `
+                <div class="qty-pill" data-qty-wrap="true">
+                  <button type="button" class="qty-step-btn" data-qty-action="dec" data-id="${escapeHtml(item.id)}" aria-label="Quitar uno">−</button>
+                  <span class="qty-val">${qty}</span>
+                  <button type="button" class="qty-step-btn" data-qty-action="inc" data-id="${escapeHtml(item.id)}" aria-label="Agregar uno">+</button>
+                </div>
+              ` : ""}
             </div>
-          ` : ""}
+          </div>
         </div>
       `;
     }).join("");
 
-    // 2. Extras
+    // 2. Extras (vinculados visualmente al Inventario si existe stock)
     els.gridExtras.innerHTML = state.catalogo.extras.map((item) => {
       const isActive = state.caja.extras.has(item.id);
+      const inv = findLinkedInventoryForExtra(item);
+      const isLow = inv && Number(inv.Stock_Actual) <= Number(inv.Stock_Minimo);
+      const stockTag = inv
+        ? `<span class="extra-stock-tag ${isLow ? "low" : ""}">Stock: ${Number(inv.Stock_Actual)}</span>`
+        : "";
       return `
         <button type="button" class="touch-btn extra-btn ${isActive ? "active" : ""}" data-type="extra" data-id="${escapeHtml(item.id)}">
           <span class="tb-check"><i class="bi bi-check-lg"></i></span>
           <i class="bi ${escapeHtml(item.icono || "bi-plus-circle")} tb-icon"></i>
           <span class="tb-name">+ ${escapeHtml(item.nombre)}</span>
           <span class="tb-price">${formatMoney(item.precio)}</span>
+          ${stockTag}
         </button>
       `;
     }).join("");
 
-    // 3. Entrega
-    els.gridEntregas.innerHTML = state.catalogo.entregas.map((item) => {
+    // 3. Zonas de Delivery
+    const deliveryZones = state.catalogo.entregas.filter((d) => d.id !== "retiro_tienda");
+    els.gridEntregas.innerHTML = deliveryZones.map((item) => {
       const isActive = state.caja.entregaId === item.id;
       return `
         <button type="button" class="touch-btn delivery-btn ${isActive ? "active" : ""}" data-type="entrega" data-id="${escapeHtml(item.id)}">
@@ -803,7 +1042,7 @@
     state.catalogo.arreglos.forEach((a) => {
       const qty = state.caja.arreglos[a.id] || 0;
       if (qty > 0) {
-        itemsArreglos.push({ id: a.id, nombre: a.nombre, precio: a.precio, cantidad: qty });
+        itemsArreglos.push({ id: a.id, nombre: a.nombre, precio: a.precio, cantidad: qty, foto: a.foto || "" });
         total += a.precio * qty;
       }
     });
@@ -816,9 +1055,19 @@
       }
     });
 
-    const entrega = state.catalogo.entregas.find((d) => d.id === state.caja.entregaId) || state.catalogo.entregas[0];
-    if (entrega) {
-      total += entrega.precio;
+    (state.caja.customExtras || []).forEach((cx) => {
+      itemsExtras.push({ id: cx.id, nombre: cx.nombre, etiqueta: cx.etiqueta, precio: cx.precio });
+      total += Number(cx.precio) || 0;
+    });
+
+    let entrega;
+    if (state.caja.tipoEntrega === "pickup") {
+      entrega = { id: "pickup", nombre: "Pick Up (Retiro)", precio: 0 };
+    } else {
+      entrega = state.catalogo.entregas.find((d) => d.id === state.caja.entregaId) || state.catalogo.entregas[0];
+      if (entrega) {
+        total += Number(entrega.precio) || 0;
+      }
     }
 
     return { itemsArreglos, itemsExtras, entrega, total };
@@ -855,7 +1104,10 @@
   async function handleReferencePhotoChange(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
+    await processReferencePhotoFile(file);
+  }
 
+  async function processReferencePhotoFile(file) {
     try {
       const compressed = await compressImageToBase64(file, 800, 0.74);
       state.caja.fotoReferenciaBase64 = compressed.dataUrl;
@@ -863,7 +1115,7 @@
       els.previewFotoRefInfo.textContent = `Comprimida: ${compressed.sizeKb} KB (${compressed.width}×${compressed.height}px)`;
       els.previewFotoRefWrap.classList.remove("d-none");
       els.btnSubirFotoRef.classList.add("d-none");
-      showToast("Foto de referencia lista y comprimida", "success");
+      showToast("Foto de promo lista y comprimida", "success");
     } catch (err) {
       console.error(err);
       showToast("No se pudo procesar la imagen seleccionada", "danger");
@@ -882,16 +1134,34 @@
     const { itemsArreglos, itemsExtras, entrega, total } = calculateCajaTotals();
     const cliente = els.inputCliente.value.trim();
     const telefono = els.inputTelefono.value.trim();
-    const direccion = els.inputDireccion.value.trim();
-    const dedicatoria = els.inputDedicatoria.value.trim();
+    const isDelivery = state.caja.tipoEntrega === "delivery";
+    const receptor = isDelivery ? els.inputReceptor.value.trim() : "";
+    const direccion = isDelivery ? els.inputDireccion.value.trim() : "Pick Up (Retiro en tienda)";
+    const llevaNota = state.caja.llevaNota;
+    const dedicatoria = llevaNota ? (els.inputDedicatoria.value.trim() || "Sin nota") : "Sin nota";
 
-    if (itemsArreglos.length === 0) {
-      showToast("Toca al menos un arreglo o promo antes de guardar", "warning");
+    if (!cliente) {
+      showToast("Escribe el nombre y apellido del cliente", "warning");
+      els.inputCliente.focus();
       return;
     }
-    if (!cliente) {
-      showToast("Escribe el nombre del cliente", "warning");
-      els.inputCliente.focus();
+    if (!telefono) {
+      showToast("Escribe el número de teléfono del cliente", "warning");
+      els.inputTelefono.focus();
+      return;
+    }
+    if (itemsArreglos.length === 0 && !state.caja.fotoReferenciaBase64 && itemsExtras.length === 0) {
+      showToast("Selecciona una promo o sube una foto del pedido", "warning");
+      return;
+    }
+    if (isDelivery && !receptor) {
+      showToast("Indica nombre y teléfono de quien recibe el delivery", "warning");
+      els.inputReceptor.focus();
+      return;
+    }
+    if (isDelivery && !direccion) {
+      showToast("Escribe la dirección exacta / referencia para el delivery", "warning");
+      els.inputDireccion.focus();
       return;
     }
 
@@ -942,17 +1212,28 @@
     const nowIso = new Date().toISOString();
     const orderId = generateOrderId();
 
+    // Si no subió foto manual, usar automáticamente la foto de la tarjeta de promo elegida
+    const promoFoto = itemsArreglos.find((a) => a.foto)?.foto || "";
+    const fotoFinal = state.caja.fotoReferenciaBase64 || promoFoto;
+    const arreglosLimpios = itemsArreglos.length > 0
+      ? itemsArreglos.map(({ id, nombre, precio, cantidad }) => ({ id, nombre, precio, cantidad }))
+      : [{ id: "promo_foto", nombre: "Pedido según foto", precio: 0, cantidad: 1 }];
+
     const nuevoPedido = {
       id: orderId,
       fecha_iso: nowIso,
       cliente,
       telefono,
-      direccion: direccion || (entrega && entrega.id === "retiro_tienda" ? "Retiro en tienda" : "Por confirmar"),
-      dedicatoria: dedicatoria || "Sin dedicatoria",
+      direccion,
+      dedicatoria,
+      Lleva_Nota: llevaNota && dedicatoria !== "Sin nota",
+      Tipo_Entrega: state.caja.tipoEntrega,
+      Receptor: receptor,
+      Metodo_Pago: state.caja.metodoPago || "Transferencia",
       origen: state.caja.origen,
-      arreglos: itemsArreglos,
+      arreglos: arreglosLimpios,
       extras: itemsExtras,
-      entrega: entrega ? { id: entrega.id, nombre: entrega.nombre, precio: entrega.precio } : { id: "retiro_tienda", nombre: "Retiro en tienda", precio: 0 },
+      entrega: entrega || { id: "pickup", nombre: "Pick Up (Retiro)", precio: 0 },
       total,
       estado: estadoInicial,
       es_reserva: esReserva,
@@ -961,7 +1242,7 @@
       Abono: abono,
       Saldo_Pendiente: saldoPendiente,
       estado_pago: estadoPago,
-      foto_referencia: state.caja.fotoReferenciaBase64 || "",
+      foto_referencia: fotoFinal,
       foto_entrega: "",
       sincronizado: IS_DEMO
     };
@@ -1020,7 +1301,18 @@
       lineasReserva.push(`📅 *Fecha de entrega:* ${formatHumanDate(order.Fecha_Entrega)} (${order.Hora_Entrega || "Mañana"})`);
     }
 
-    const lineasPago = [`💵 *TOTAL DEL PEDIDO: ${formatMoney(order.total)}*`];
+    const lineasEntrega = order.Tipo_Entrega === "pickup"
+      ? [`🛍️ *Entrega:* Pick Up (Retiro en tienda)`]
+      : [
+          `🚚 *Entrega:* ${order.entrega ? order.entrega.nombre : "Delivery"}`,
+          ...(order.Receptor ? [`👤 *Recibe:* ${order.Receptor}`] : []),
+          `📍 *Dirección:* ${order.direccion}`
+        ];
+
+    const lineasPago = [
+      `💳 *Método de pago:* ${order.Metodo_Pago || "Transferencia"}`,
+      `💵 *TOTAL DEL PEDIDO: ${formatMoney(order.total)}*`
+    ];
     if (order.es_reserva) {
       if ((Number(order.Saldo_Pendiente) || 0) <= 0) {
         lineasPago.push(`✅ *Estado de pago:* PAGADO TOTAL`);
@@ -1032,19 +1324,20 @@
       }
     }
 
-    const incluirDatosBancarios = !order.es_reserva || (Number(order.Saldo_Pendiente) || 0) > 0;
+    const notaTexto = order.Lleva_Nota ? `"${order.dedicatoria}"` : "Sin nota";
+    const incluirDatosBancarios = (!order.es_reserva || (Number(order.Saldo_Pendiente) || 0) > 0) && order.Metodo_Pago !== "Efectivo";
 
     const bloques = [
       titulo,
       `Pedido: *#${order.id}*`,
-      `Cliente: *${order.cliente}*`,
+      `Cliente: *${order.cliente}* (${order.telefono || "S/N"})`,
       ...lineasReserva,
       ``,
       `💐 *Detalle:*`,
       ...lineasProductos,
       ``,
-      `💌 *Dedicatoria:* "${order.dedicatoria}"`,
-      `📍 *Entrega:* ${order.direccion}`,
+      `💌 *Nota:* ${notaTexto}`,
+      ...lineasEntrega,
       ``,
       ...lineasPago
     ];
@@ -1052,7 +1345,7 @@
     if (incluirDatosBancarios) {
       bloques.push(``, CFG.BANK_INFO_PLACEHOLDER);
     } else {
-      bloques.push(``, `💐 ¡Gracias por reservar con Florería ${CFG.BRAND_NAME}!`);
+      bloques.push(``, `💐 ¡Gracias por comprar en Florería ${CFG.BRAND_NAME}!`);
     }
 
     return bloques.join("\n");
@@ -1064,14 +1357,22 @@
     state.caja.horaEntrega = "Mañana";
     state.caja.estadoPago = "pagado_total";
     state.caja.montoAbono = 0;
+    state.caja.tipoEntrega = "delivery";
+    state.caja.metodoPago = "Transferencia";
+    state.caja.llevaNota = false;
     state.caja.arreglos = {};
     state.caja.extras.clear();
+    state.caja.customExtras = [];
     state.caja.entregaId = "delivery_centro";
     state.caja.origen = "Estado WhatsApp";
     clearReferencePhoto();
 
     els.inputFechaReserva.value = state.caja.fechaEntrega;
     els.inputMontoAbono.value = "";
+    els.inputReceptor.value = "";
+    els.inputCustomExtraNombre.value = "";
+    els.inputCustomExtraPrecio.value = "";
+    els.customExtraForm.classList.add("d-none");
     clearSelectedClientFields();
     els.inputDedicatoria.value = "";
 
@@ -1082,6 +1383,10 @@
     });
 
     syncReservationFormUi();
+    syncDeliveryModeUi();
+    syncNoteToggleUi();
+    renderPaymentMethods();
+    renderCustomExtrasChips();
     renderCajaCatalogo();
     updateCajaLiveSummary();
   }
@@ -1552,6 +1857,49 @@
         `;
       }
 
+      const tieneNota = order.Lleva_Nota !== undefined
+        ? Boolean(order.Lleva_Nota)
+        : (order.dedicatoria && order.dedicatoria !== "Sin nota" && order.dedicatoria !== "Sin dedicatoria");
+
+      const notaHtml = tieneNota
+        ? `<div class="dedicatoria-box">
+             <span class="dedicatoria-label"><i class="bi bi-envelope-heart-fill me-1"></i>Nota / Dedicatoria</span>
+             <p class="dedicatoria-text">“${escapeHtml(order.dedicatoria)}”</p>
+           </div>`
+        : `<div class="badge-sin-nota">
+             <i class="bi bi-slash-circle"></i> Sin nota
+           </div>`;
+
+      const extrasTagsArmador = order.extras && order.extras.length > 0
+        ? `<div class="extras-row">
+            ${order.extras.map((ex) => `<span class="badge-extra-yellow"><i class="bi bi-plus-circle-fill me-1"></i>+ ${escapeHtml(ex.nombre)}</span>`).join("")}
+           </div>`
+        : "";
+
+      // Tarjeta simplificada y visual para el armador: foto grande principal + extras + nota (o Sin nota) + Listo para Envío
+      if (soloTaller) {
+        return `
+          <article class="taller-card armador-focus">
+            ${futureBannerHtml}
+            <div class="taller-photo-wrap" ${order.foto_referencia ? `data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Armado — #${escapeAttr(order.id)}"` : ""}>
+              ${photoHtml}
+              <div class="photo-badges-top">
+                <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(isFuture ? "Reserva" : meta.label)}</span>
+                <span class="badge-origen ${origenClass}">#${escapeHtml(order.id)}</span>
+              </div>
+            </div>
+
+            <div class="taller-body">
+              ${dueReservationTag}
+              <div class="taller-productos mb-2">${escapeHtml(productosTexto)}</div>
+              ${extrasTagsArmador}
+              ${notaHtml}
+              ${actionHtml}
+            </div>
+          </article>
+        `;
+      }
+
       return `
         <article class="taller-card">
           ${futureBannerHtml}
@@ -1570,7 +1918,7 @@
             <div class="taller-meta-top">
               <div>
                 <h3 class="taller-cliente">${escapeHtml(order.cliente)}</h3>
-                <div class="small text-muted">#${escapeHtml(order.id)} • ${formatTime(order.fecha_iso)} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}</div>
+                <div class="small text-muted">#${escapeHtml(order.id)} • ${formatTime(order.fecha_iso)} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}${order.Metodo_Pago ? ` • ${escapeHtml(order.Metodo_Pago)}` : ""}</div>
               </div>
               ${showPrices ? `<div class="taller-precio">${formatMoney(order.total)}</div>` : ""}
             </div>
@@ -1579,12 +1927,7 @@
 
             ${extrasHtml}
             ${saldoAlertHtml}
-
-            <div class="dedicatoria-box">
-              <span class="dedicatoria-label"><i class="bi bi-envelope-heart-fill me-1"></i>Tarjeta Dedicatoria</span>
-              <p class="dedicatoria-text">“${escapeHtml(order.dedicatoria)}”</p>
-            </div>
-
+            ${notaHtml}
             ${actionHtml}
           </div>
         </article>
@@ -1708,6 +2051,10 @@
         ? `<div class="mb-1"><span class="badge-es-reserva"><i class="bi bi-calendar2-check-fill"></i> ES RESERVA • ${escapeHtml(order.Hora_Entrega || "Hoy")}</span></div>`
         : "";
 
+      const receptorLine = order.Receptor
+        ? `<div class="small fw-semibold text-primary-emphasis"><i class="bi bi-person-check-fill me-1"></i>Recibe: ${escapeHtml(order.Receptor)}</div>`
+        : "";
+
       return `
         <article class="reparto-card">
           <div class="reparto-top">
@@ -1718,6 +2065,7 @@
                 <h3 class="h6 fw-bold mb-1">${escapeHtml(order.cliente)}</h3>
                 <span class="badge rounded-pill text-bg-light border text-dark">#${escapeHtml(order.id)}</span>
               </div>
+              ${receptorLine}
               <div class="small fw-semibold text-secondary mb-1">${escapeHtml(productos)}</div>
               ${extrasTags ? `<div class="small fw-bold text-warning-emphasis">${escapeHtml(extrasTags)}</div>` : ""}
               <div class="small text-muted">${escapeHtml(order.entrega ? order.entrega.nombre : "")}</div>
@@ -1916,9 +2264,265 @@
     bindZoomButtons(els.cierreHistorialList);
   }
 
+  /* ==========================================================================
+     MÓDULO DE INVENTARIO (FLORES, PRODUCTOS E INSUMOS — SOLO USUARIO turka)
+     ========================================================================== */
+  function loadLocalInventory() {
+    try {
+      const raw = localStorage.getItem(CFG.INVENTORY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.inventario = parsed;
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Error leyendo inventario de LocalStorage:", err);
+    }
+
+    state.inventario = structuredCloneFallback(CFG.INVENTARIO_INICIAL || []);
+    saveLocalInventory();
+  }
+
+  function saveLocalInventory() {
+    try {
+      localStorage.setItem(CFG.INVENTORY_STORAGE_KEY, JSON.stringify(state.inventario));
+    } catch (err) {
+      console.warn("Error guardando inventario en LocalStorage:", err);
+    }
+    updateInventoryBadges();
+  }
+
+  function updateInventoryBadges() {
+    const lowCount = state.inventario.filter((i) => Number(i.Stock_Actual) <= Number(i.Stock_Minimo)).length;
+    if (els.navBadgeInventario) {
+      els.navBadgeInventario.textContent = String(lowCount);
+      els.navBadgeInventario.classList.toggle("d-none", lowCount === 0);
+    }
+    if (els.invLowStockBanner && els.invLowStockText) {
+      els.invLowStockBanner.classList.toggle("d-none", lowCount === 0);
+      els.invLowStockText.textContent = `${lowCount} ítem${lowCount === 1 ? "" : "s"} con STOCK BAJO`;
+    }
+  }
+
+  function renderInventario() {
+    if (!isAdmin() || !els.inventarioList) return;
+    updateInventoryBadges();
+
+    const q = normalizeSearchText(els.inputBuscarInventario ? els.inputBuscarInventario.value.trim() : "");
+
+    const filtered = state.inventario.filter((item) => {
+      if (state.invCategory !== "Todo" && item.Categoria !== state.invCategory) return false;
+      if (state.invOnlyLowStock && Number(item.Stock_Actual) > Number(item.Stock_Minimo)) return false;
+      if (q) {
+        const matchName = normalizeSearchText(item.Nombre).includes(q);
+        const matchCat = normalizeSearchText(item.Categoria).includes(q);
+        const matchId = normalizeSearchText(item.ID).includes(q);
+        if (!matchName && !matchCat && !matchId) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      els.inventarioList.innerHTML = `
+        <div class="empty-state">
+          <i class="bi bi-box-seam"></i>
+          <h3>Sin ítems en esta vista</h3>
+          <p class="mb-0 small">Prueba otro filtro o toca <strong>+ Agregar Item</strong>.</p>
+        </div>
+      `;
+      return;
+    }
+
+    els.inventarioList.innerHTML = filtered.map((item) => {
+      const stock = Number(item.Stock_Actual) || 0;
+      const minimo = Number(item.Stock_Minimo) || 0;
+      const isLow = stock <= minimo;
+      const costo = Number(item.Costo_Unitario) || 0;
+      const venta = Number(item.Precio_Venta) || 0;
+
+      return `
+        <article class="inv-card ${isLow ? "low-stock" : ""}">
+          <div class="inv-card-top">
+            <div>
+              <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <span class="badge-inv-cat">${escapeHtml(item.Categoria)}</span>
+                <span class="small text-muted fw-bold">${escapeHtml(item.ID)}</span>
+              </div>
+              <h3 class="inv-name">${escapeHtml(item.Nombre)}</h3>
+              <div class="inv-meta">
+                Mín: ${minimo} ${escapeHtml(item.Unidad)} • Costo: ${formatMoney(costo)}${venta > 0 ? ` • Venta: ${formatMoney(venta)}` : ""}
+              </div>
+            </div>
+            ${isLow ? `<span class="badge-stock-bajo"><i class="bi bi-exclamation-triangle-fill me-1"></i>STOCK BAJO</span>` : ""}
+          </div>
+
+          <div class="inv-controls-row">
+            <div class="inv-stepper">
+              <button type="button" class="btn-inv-step minus" data-inv-step="-1" data-inv-id="${escapeAttr(item.ID)}" aria-label="Restar 1 a ${escapeAttr(item.Nombre)}">−</button>
+              <div class="inv-stock-readout">
+                <span class="inv-stock-num">${stock}</span>
+                <span class="inv-stock-unit">${escapeHtml(item.Unidad)}</span>
+              </div>
+              <button type="button" class="btn-inv-step plus" data-inv-step="1" data-inv-id="${escapeAttr(item.ID)}" aria-label="Sumar 1 a ${escapeAttr(item.Nombre)}">+</button>
+            </div>
+
+            <div class="inv-edit-actions">
+              <button type="button" class="btn-inv-icon" data-inv-edit="${escapeAttr(item.ID)}" aria-label="Editar ${escapeAttr(item.Nombre)}">
+                <i class="bi bi-pencil-fill"></i>
+              </button>
+              <button type="button" class="btn-inv-icon delete" data-inv-delete="${escapeAttr(item.ID)}" aria-label="Eliminar ${escapeAttr(item.Nombre)}">
+                <i class="bi bi-trash3-fill"></i>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    els.inventarioList.querySelectorAll("[data-inv-step]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        adjustInventoryStock(btn.dataset.invId, Number(btn.dataset.invStep));
+      });
+    });
+
+    els.inventarioList.querySelectorAll("[data-inv-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = state.inventario.find((i) => i.ID === btn.dataset.invEdit);
+        if (found) openInventarioModal(found);
+      });
+    });
+
+    els.inventarioList.querySelectorAll("[data-inv-delete]").forEach((btn) => {
+      btn.addEventListener("click", () => deleteInventarioItem(btn.dataset.invDelete));
+    });
+  }
+
+  async function adjustInventoryStock(id, delta) {
+    if (!isAdmin()) return;
+    const item = state.inventario.find((i) => i.ID === id);
+    if (!item) return;
+
+    item.Stock_Actual = Math.max(0, (Number(item.Stock_Actual) || 0) + delta);
+    item.Ultima_Actualizacion = new Date().toISOString();
+    saveLocalInventory();
+    renderInventario();
+    renderCajaCatalogo();
+
+    if (!IS_DEMO && navigator.onLine) {
+      await syncInventoryItemToBackend(item);
+    }
+  }
+
+  function openInventarioModal(item) {
+    if (!isAdmin()) return;
+    const isEdit = Boolean(item);
+    els.inventarioModalTitle.textContent = isEdit ? "Editar Ítem de Inventario" : "Agregar Ítem de Inventario";
+    els.invFormId.value = isEdit ? item.ID : "";
+    els.invFormNombre.value = isEdit ? item.Nombre : "";
+    els.invFormCategoria.value = isEdit ? item.Categoria : "Flores";
+    els.invFormUnidad.value = isEdit ? item.Unidad : "tallos";
+    els.invFormStock.value = isEdit ? String(item.Stock_Actual) : "10";
+    els.invFormMinimo.value = isEdit ? String(item.Stock_Minimo) : "5";
+    els.invFormCosto.value = isEdit ? String(item.Costo_Unitario || 0) : "";
+    els.invFormPrecio.value = isEdit && item.Precio_Venta ? String(item.Precio_Venta) : "";
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.inventarioModalEl).show();
+    }
+  }
+
+  async function handleSaveInventarioItem() {
+    if (!isAdmin()) return;
+    const nombre = els.invFormNombre.value.trim();
+    if (!nombre) {
+      showToast("Escribe el nombre del ítem", "warning");
+      els.invFormNombre.focus();
+      return;
+    }
+
+    const existingId = els.invFormId.value.trim();
+    const categoria = els.invFormCategoria.value;
+    const prefix = categoria === "Flores" ? "INV-F" : categoria === "Insumos" ? "INV-I" : "INV-P";
+    const id = existingId || `${prefix}${Date.now().toString().slice(-4)}`;
+
+    const updatedItem = {
+      ID: id,
+      Nombre: nombre,
+      Categoria: categoria,
+      Unidad: els.invFormUnidad.value,
+      Stock_Actual: Math.max(0, Number(els.invFormStock.value) || 0),
+      Stock_Minimo: Math.max(0, Number(els.invFormMinimo.value) || 0),
+      Costo_Unitario: Math.max(0, Number(els.invFormCosto.value) || 0),
+      Precio_Venta: Math.max(0, Number(els.invFormPrecio.value) || 0),
+      Ultima_Actualizacion: new Date().toISOString()
+    };
+
+    const idx = state.inventario.findIndex((i) => i.ID === id);
+    if (idx >= 0) {
+      state.inventario[idx] = updatedItem;
+    } else {
+      state.inventario.unshift(updatedItem);
+    }
+
+    saveLocalInventory();
+    renderInventario();
+    renderCajaCatalogo();
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      const m = window.bootstrap.Modal.getInstance(els.inventarioModalEl);
+      if (m) m.hide();
+    }
+    showToast(existingId ? `Ítem "${nombre}" actualizado` : `Ítem "${nombre}" agregado al inventario`, "success");
+
+    if (!IS_DEMO && navigator.onLine) {
+      await syncInventoryItemToBackend(updatedItem);
+    }
+  }
+
+  async function deleteInventarioItem(id) {
+    if (!isAdmin()) return;
+    const item = state.inventario.find((i) => i.ID === id);
+    if (!item) return;
+    const ok = window.confirm(`¿Eliminar "${item.Nombre}" del inventario?`);
+    if (!ok) return;
+
+    state.inventario = state.inventario.filter((i) => i.ID !== id);
+    saveLocalInventory();
+    renderInventario();
+    renderCajaCatalogo();
+    showToast(`"${item.Nombre}" eliminado del inventario`, "info");
+
+    if (!IS_DEMO && navigator.onLine) {
+      try {
+        await fetch(CFG.API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "eliminar_inventario", id })
+        });
+      } catch (err) {
+        console.warn("No se pudo eliminar el ítem en Sheets:", err);
+      }
+    }
+  }
+
+  async function syncInventoryItemToBackend(item) {
+    try {
+      await fetch(CFG.API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "guardar_inventario", item })
+      });
+    } catch (err) {
+      console.warn("No se pudo sincronizar inventario con Sheets:", err);
+    }
+  }
+
   function renderAllViews() {
     renderTaller();
     renderReparto();
+    renderInventario();
     renderCierre();
   }
 
@@ -2060,6 +2664,11 @@
         if (Array.isArray(data.clientes)) {
           state.clientes = sortClientsList(data.clientes);
           saveLocalClients();
+        }
+        if (Array.isArray(data.inventario) && data.inventario.length > 0) {
+          state.inventario = data.inventario;
+          saveLocalInventory();
+          renderCajaCatalogo();
         }
         if (data.catalogo && Array.isArray(data.catalogo.arreglos) && data.catalogo.arreglos.length > 0) {
           state.catalogo = data.catalogo;

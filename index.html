@@ -20,7 +20,7 @@
   <!-- Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
   <!-- Estilos personalizados TURKA -->
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
@@ -150,12 +150,12 @@
   <!-- Contenido Principal -->
   <main class="app-main" id="appMain">
 
-    <!-- ==================== VISTA 1: CAJA RÁPIDA ==================== -->
+    <!-- ==================== VISTA 1: CAJA RÁPIDA (FLUJO 7 BLOQUES) ==================== -->
     <section id="view-caja" class="app-view active" aria-labelledby="titulo-caja">
       <div class="section-intro">
         <div>
           <h2 id="titulo-caja" class="view-title">Caja Rápida</h2>
-          <p class="view-subtitle mb-0">Toca los productos y guarda el pedido en segundos</p>
+          <p class="view-subtitle mb-0">Toma de pedidos paso a paso en segundos</p>
         </div>
         <div class="intro-actions">
           <button id="btnAbrirClientes" type="button" class="btn-clients-mini" aria-label="Abrir directorio de clientes frecuentes">
@@ -169,154 +169,13 @@
         </div>
       </div>
 
-      <!-- Selector Tipo de Entrega: Para Hoy vs Reserva (Fecha futura) -->
+      <!-- BLOQUE 1: DATOS DEL CLIENTE (CON AUTOCOMPLETADO) -->
       <div class="turka-card">
         <div class="card-section-header">
-          <span class="section-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-calendar-event-fill"></i></span>
-          <h3 class="section-label mb-0">¿Para cuándo es el pedido?</h3>
-        </div>
-
-        <div class="schedule-toggle" role="radiogroup" aria-label="Tipo de programación del pedido">
-          <button type="button" class="schedule-btn active" data-schedule="hoy" aria-pressed="true">
-            <i class="bi bi-lightning-charge-fill"></i>
-            <span>Para Hoy</span>
-          </button>
-          <button type="button" class="schedule-btn" data-schedule="reserva" aria-pressed="false">
-            <i class="bi bi-calendar2-check-fill"></i>
-            <span>Reserva (Fecha futura)</span>
-          </button>
-        </div>
-
-        <!-- Panel desplegable para Reservas -->
-        <div id="reservaPanel" class="reserva-panel d-none">
-          <div class="mb-3">
-            <label for="inputFechaReserva" class="field-label">Fecha de entrega *</label>
-            <input id="inputFechaReserva" type="date" class="form-control turka-input">
-          </div>
-
-          <div class="mb-3">
-            <label class="field-label">Franja horaria</label>
-            <div class="slot-toggle" role="radiogroup" aria-label="Franja horaria de entrega">
-              <button type="button" class="slot-btn active" data-hora="Mañana" aria-pressed="true">
-                <i class="bi bi-sunrise-fill"></i>
-                <span>Mañana</span>
-              </button>
-              <button type="button" class="slot-btn" data-hora="Mediodía" aria-pressed="false">
-                <i class="bi bi-sun-fill"></i>
-                <span>Mediodía</span>
-              </button>
-              <button type="button" class="slot-btn" data-hora="Tarde" aria-pressed="false">
-                <i class="bi bi-sunset-fill"></i>
-                <span>Tarde</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="mb-2">
-            <label class="field-label">Estado de pago de la reserva</label>
-            <div class="paystate-toggle" role="radiogroup" aria-label="Estado de pago de la reserva">
-              <button type="button" class="paystate-btn active" data-paystate="pagado_total" aria-pressed="true">
-                <span>Pagado Total</span>
-              </button>
-              <button type="button" class="paystate-btn" data-paystate="abono" aria-pressed="false">
-                <span>Abono</span>
-              </button>
-              <button type="button" class="paystate-btn" data-paystate="por_pagar" aria-pressed="false">
-                <span>Por Pagar</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Input numérico de Abono + Saldo Pendiente en vivo -->
-          <div id="abonoInputWrap" class="abono-box d-none">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-              <label for="inputMontoAbono" class="field-label mb-0">¿Cuánto abonó el cliente? ($)</label>
-              <button id="btnAbono50" type="button" class="btn-chip-50">Usar 50%</button>
-            </div>
-            <input id="inputMontoAbono" type="number" min="0" step="0.5" inputmode="decimal" class="form-control turka-input" placeholder="Ej: 20">
-            <div class="abono-balance-row">
-              <span>Saldo pendiente por cobrar:</span>
-              <strong id="cajaSaldoPendiente" class="text-danger fs-5">$0</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Categoría: Arreglos / Promos -->
-      <div class="turka-card">
-        <div class="card-section-header">
-          <span class="section-icon bg-success-subtle text-success"><i class="bi bi-flower1"></i></span>
-          <h3 class="section-label mb-0">Arreglos / Promos</h3>
-        </div>
-        <div id="gridArreglos" class="touch-grid touch-grid-2"></div>
-      </div>
-
-      <!-- Categoría: Extras -->
-      <div class="turka-card">
-        <div class="card-section-header">
-          <span class="section-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-plus-circle-fill"></i></span>
-          <h3 class="section-label mb-0">Extras</h3>
-        </div>
-        <div id="gridExtras" class="touch-grid touch-grid-3"></div>
-      </div>
-
-      <!-- Categoría: Entrega -->
-      <div class="turka-card">
-        <div class="card-section-header">
-          <span class="section-icon bg-primary-subtle text-primary"><i class="bi bi-truck"></i></span>
-          <h3 class="section-label mb-0">Entrega</h3>
-        </div>
-        <div id="gridEntregas" class="touch-grid touch-grid-3"></div>
-      </div>
-
-      <!-- Foto de Referencia -->
-      <div class="turka-card">
-        <div class="card-section-header">
-          <span class="section-icon bg-info-subtle text-info-emphasis"><i class="bi bi-camera-fill"></i></span>
+          <span class="step-num-badge">1</span>
           <div>
-            <h3 class="section-label mb-0">Foto de Referencia</h3>
-            <small class="text-muted">Captura de Estado de WhatsApp (se comprime automático)</small>
-          </div>
-        </div>
-
-        <input id="inputFotoRef" type="file" accept="image/*" class="d-none">
-
-        <button id="btnSubirFotoRef" type="button" class="upload-drop-btn">
-          <i class="bi bi-image-fill fs-3"></i>
-          <span>Tocar para elegir o tomar foto</span>
-          <small>Máx. 800px • Ahorro de datos</small>
-        </button>
-
-        <div id="previewFotoRefWrap" class="photo-preview-wrap d-none">
-          <img id="previewFotoRefImg" src="" alt="Vista previa del arreglo">
-          <div class="photo-preview-meta">
-            <span id="previewFotoRefInfo" class="badge text-bg-light border">Lista para enviar</span>
-            <button id="btnQuitarFotoRef" type="button" class="btn btn-sm btn-outline-danger rounded-pill">
-              <i class="bi bi-trash3"></i> Quitar
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Datos Mínimos del Pedido -->
-      <div class="turka-card">
-        <div class="card-section-header">
-          <span class="section-icon bg-dark-subtle text-dark"><i class="bi bi-person-vcard-fill"></i></span>
-          <h3 class="section-label mb-0">Datos del Pedido</h3>
-        </div>
-
-        <!-- Selector rápido de origen -->
-        <div class="mb-3">
-          <label class="field-label">¿De dónde llegó el pedido?</label>
-          <div class="origin-toggle" role="radiogroup" aria-label="Origen del pedido">
-            <button type="button" class="origin-btn active" data-origen="Estado WhatsApp" aria-pressed="true">
-              <i class="bi bi-whatsapp"></i>
-              <span>Estado WhatsApp</span>
-            </button>
-            <button type="button" class="origin-btn" data-origen="Catálogo" aria-pressed="false">
-              <i class="bi bi-journal-richtext"></i>
-              <span>Catálogo</span>
-            </button>
+            <h3 class="section-label mb-0">Datos del Cliente</h3>
+            <small class="text-muted">Escribe 2+ letras o números para autocompletar</small>
           </div>
         </div>
 
@@ -332,34 +191,249 @@
         </div>
 
         <div class="mb-3 autocomplete-wrap">
-          <label for="inputCliente" class="field-label">Nombre del Cliente *</label>
-          <input id="inputCliente" type="text" class="form-control turka-input" placeholder="Ej: María Pérez (escribe para buscar)" autocomplete="off">
+          <label for="inputCliente" class="field-label">Nombre y Apellido *</label>
+          <input id="inputCliente" type="text" class="form-control turka-input" placeholder="Ej: María Pérez" autocomplete="off">
           <div id="autocompleteCliente" class="autocomplete-list d-none" role="listbox" aria-label="Sugerencias de clientes por nombre"></div>
         </div>
 
         <div class="mb-3 autocomplete-wrap">
-          <label for="inputTelefono" class="field-label">Teléfono (WhatsApp) *</label>
-          <input id="inputTelefono" type="tel" class="form-control turka-input" placeholder="Ej: 0991234567 (escribe para buscar)" autocomplete="off">
+          <label for="inputTelefono" class="field-label">Número de Teléfono *</label>
+          <input id="inputTelefono" type="tel" class="form-control turka-input" placeholder="Ej: 0991234567" autocomplete="off">
           <div id="autocompleteTelefono" class="autocomplete-list d-none" role="listbox" aria-label="Sugerencias de clientes por teléfono"></div>
         </div>
 
-        <div class="mb-3">
-          <label for="inputDireccion" class="field-label">Dirección / Referencia</label>
-          <textarea id="inputDireccion" rows="2" class="form-control turka-input" placeholder="Ej: Av. Principal y 9 de Octubre, edificio azul, portón negro"></textarea>
-        </div>
-
-        <div class="mb-1">
-          <label for="inputDedicatoria" class="field-label">Texto de la Tarjeta Dedicatoria</label>
-          <textarea id="inputDedicatoria" rows="2" class="form-control turka-input" placeholder="Ej: Feliz cumpleaños mi amor, te amo mucho — Carlos"></textarea>
+        <div>
+          <label class="field-label">Origen del pedido</label>
+          <div class="origin-toggle" role="radiogroup" aria-label="Origen del pedido">
+            <button type="button" class="origin-btn active" data-origen="Estado WhatsApp" aria-pressed="true">
+              <i class="bi bi-whatsapp"></i>
+              <span>Estado WhatsApp</span>
+            </button>
+            <button type="button" class="origin-btn" data-origen="Catálogo" aria-pressed="false">
+              <i class="bi bi-journal-richtext"></i>
+              <span>Catálogo</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Resumen en vivo y Botón Principal Gigante -->
+      <!-- BLOQUE 2: EL PEDIDO (TARJETAS VISUALES CON FOTO + FOTO PROMO + FECHA) -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="step-num-badge">2</span>
+          <div>
+            <h3 class="section-label mb-0">El Pedido</h3>
+            <small class="text-muted">Toca la foto de la promo o sube una captura</small>
+          </div>
+        </div>
+
+        <!-- Cuadrícula visual de Promociones y Arreglos con foto -->
+        <div id="gridArreglos" class="promo-photo-grid"></div>
+
+        <!-- Botón Subir / Pegar foto de promo personalizada -->
+        <div class="mt-3">
+          <input id="inputFotoRef" type="file" accept="image/*" class="d-none">
+          <button id="btnSubirFotoRef" type="button" class="btn-upload-promo">
+            <i class="bi bi-camera-fill fs-5"></i>
+            <span>+ Subir / Pegar foto de promo</span>
+          </button>
+
+          <div id="previewFotoRefWrap" class="photo-preview-wrap d-none">
+            <img id="previewFotoRefImg" src="" alt="Vista previa de la promoción">
+            <div class="photo-preview-meta">
+              <span id="previewFotoRefInfo" class="badge text-bg-light border">Lista para Taller</span>
+              <button id="btnQuitarFotoRef" type="button" class="btn btn-sm btn-outline-danger rounded-pill">
+                <i class="bi bi-trash3"></i> Quitar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ¿Para cuándo es? -->
+        <div class="block-subdivider">
+          <label class="field-label mb-2"><i class="bi bi-calendar-event-fill text-warning-emphasis me-1"></i>¿Para cuándo es?</label>
+          <div class="schedule-toggle" role="radiogroup" aria-label="Tipo de programación del pedido">
+            <button type="button" class="schedule-btn active" data-schedule="hoy" aria-pressed="true">
+              <i class="bi bi-lightning-charge-fill"></i>
+              <span>Para Hoy</span>
+            </button>
+            <button type="button" class="schedule-btn" data-schedule="reserva" aria-pressed="false">
+              <i class="bi bi-calendar2-check-fill"></i>
+              <span>Reserva (Fecha futura)</span>
+            </button>
+          </div>
+
+          <div id="reservaPanel" class="reserva-panel d-none">
+            <div class="mb-3">
+              <label for="inputFechaReserva" class="field-label">Fecha de entrega *</label>
+              <input id="inputFechaReserva" type="date" class="form-control turka-input">
+            </div>
+
+            <div>
+              <label class="field-label">Franja horaria</label>
+              <div class="slot-toggle" role="radiogroup" aria-label="Franja horaria de entrega">
+                <button type="button" class="slot-btn active" data-hora="Mañana" aria-pressed="true">
+                  <i class="bi bi-sunrise-fill"></i>
+                  <span>Mañana</span>
+                </button>
+                <button type="button" class="slot-btn" data-hora="Mediodía" aria-pressed="false">
+                  <i class="bi bi-sun-fill"></i>
+                  <span>Mediodía</span>
+                </button>
+                <button type="button" class="slot-btn" data-hora="Tarde" aria-pressed="false">
+                  <i class="bi bi-sunset-fill"></i>
+                  <span>Tarde</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE 3: ¿QUIERE ALGO MÁS? (EXTRAS Y PRODUCTOS ADICIONALES) -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="step-num-badge">3</span>
+          <div>
+            <h3 class="section-label mb-0">¿Quiere algo más?</h3>
+            <small class="text-muted">Extras rápidos de 1 toque o producto personalizado</small>
+          </div>
+        </div>
+
+        <div id="gridExtras" class="touch-grid touch-grid-2"></div>
+
+        <!-- Productos personalizados agregados -->
+        <div id="customExtrasChips" class="custom-chips-wrap d-none"></div>
+
+        <!-- Botón + Agregar otro producto -->
+        <button id="btnToggleCustomExtra" type="button" class="btn-add-custom-extra mt-3">
+          <i class="bi bi-plus-circle-fill"></i>
+          <span>+ Agregar otro producto</span>
+        </button>
+
+        <div id="customExtraForm" class="custom-extra-box d-none">
+          <div class="row g-2">
+            <div class="col-7">
+              <input id="inputCustomExtraNombre" type="text" class="form-control turka-input" placeholder="Ej: Vino tinto, Caja">
+            </div>
+            <div class="col-5">
+              <input id="inputCustomExtraPrecio" type="number" min="0" step="0.5" inputmode="decimal" class="form-control turka-input" placeholder="Precio $">
+            </div>
+          </div>
+          <button id="btnConfirmCustomExtra" type="button" class="btn btn-success w-100 fw-bold rounded-3 mt-2 py-2">
+            <i class="bi bi-check-lg me-1"></i> Sumar al pedido
+          </button>
+        </div>
+      </div>
+
+      <!-- BLOQUE 4: TIPO DE ENTREGA (DELIVERY O PICK UP) -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="step-num-badge">4</span>
+          <h3 class="section-label mb-0">Tipo de Entrega</h3>
+        </div>
+
+        <div class="delivery-mode-toggle" role="radiogroup" aria-label="Tipo de entrega">
+          <button type="button" class="delivery-mode-btn active" data-delivery-mode="delivery" aria-pressed="true">
+            <span class="dm-emoji" aria-hidden="true">🚚</span>
+            <span>Delivery</span>
+          </button>
+          <button type="button" class="delivery-mode-btn" data-delivery-mode="pickup" aria-pressed="false">
+            <span class="dm-emoji" aria-hidden="true">🛍️</span>
+            <span>Pick Up (Retiro)</span>
+          </button>
+        </div>
+
+        <!-- Campos obligatorios cuando elige Delivery -->
+        <div id="deliveryDetailsWrap" class="delivery-details-wrap">
+          <div class="mb-3">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+              <label for="inputReceptor" class="field-label mb-0">Nombre y teléfono de quien recibe *</label>
+              <button id="btnCopiarMismoCliente" type="button" class="btn-chip-copy-buyer">Mismo cliente</button>
+            </div>
+            <input id="inputReceptor" type="text" class="form-control turka-input" placeholder="Ej: Ana López — 0998887777">
+          </div>
+
+          <div class="mb-3">
+            <label for="inputDireccion" class="field-label">Dirección exacta / Referencia *</label>
+            <textarea id="inputDireccion" rows="2" class="form-control turka-input" placeholder="Ej: Av. Principal y 9 de Octubre, edificio azul, portón negro"></textarea>
+          </div>
+
+          <div>
+            <label class="field-label">Zona / Costo de envío</label>
+            <div id="gridEntregas" class="touch-grid touch-grid-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE 5: MÉTODO DE PAGO (¿CÓMO PAGA?) -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="step-num-badge">5</span>
+          <h3 class="section-label mb-0">¿Cómo paga?</h3>
+        </div>
+
+        <div id="gridMetodoPago" class="pay-method-grid" role="radiogroup" aria-label="Método de pago"></div>
+
+        <!-- Estado de pago y Abono (visible cuando el pedido es Reserva) -->
+        <div id="reservaPaymentWrap" class="reserva-panel d-none">
+          <label class="field-label">Estado de pago de la reserva</label>
+          <div class="paystate-toggle" role="radiogroup" aria-label="Estado de pago de la reserva">
+            <button type="button" class="paystate-btn active" data-paystate="pagado_total" aria-pressed="true">
+              <span>Pagado Total</span>
+            </button>
+            <button type="button" class="paystate-btn" data-paystate="abono" aria-pressed="false">
+              <span>Abono</span>
+            </button>
+            <button type="button" class="paystate-btn" data-paystate="por_pagar" aria-pressed="false">
+              <span>Por Pagar</span>
+            </button>
+          </div>
+
+          <div id="abonoInputWrap" class="abono-box d-none">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <label for="inputMontoAbono" class="field-label mb-0">¿Cuánto abonó el cliente? ($)</label>
+              <button id="btnAbono50" type="button" class="btn-chip-50">Usar 50%</button>
+            </div>
+            <input id="inputMontoAbono" type="number" min="0" step="0.5" inputmode="decimal" class="form-control turka-input" placeholder="Ej: 20">
+            <div class="abono-balance-row">
+              <span>Saldo pendiente por cobrar:</span>
+              <strong id="cajaSaldoPendiente" class="text-danger fs-5">$0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE 6: NOTA / DEDICATORIA -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="step-num-badge">6</span>
+          <h3 class="section-label mb-0">¿Lleva nota?</h3>
+        </div>
+
+        <div class="note-toggle" role="radiogroup" aria-label="¿Lleva nota dedicatoria?">
+          <button type="button" class="note-toggle-btn active" data-lleva-nota="no" aria-pressed="true">
+            <i class="bi bi-x-circle"></i>
+            <span>No</span>
+          </button>
+          <button type="button" class="note-toggle-btn" data-lleva-nota="si" aria-pressed="false">
+            <i class="bi bi-envelope-heart-fill"></i>
+            <span>Sí, lleva nota</span>
+          </button>
+        </div>
+
+        <div id="notaTextoWrap" class="mt-3 d-none">
+          <label for="inputDedicatoria" class="field-label">¿Qué quiere que diga la nota?</label>
+          <textarea id="inputDedicatoria" rows="3" class="form-control turka-input" placeholder="Ej: Feliz cumpleaños mi amor, te amo mucho — Carlos"></textarea>
+        </div>
+      </div>
+
+      <!-- BLOQUE 7: TOTAL EN VIVO Y BOTÓN FINAL -->
       <div class="checkout-card">
         <div class="checkout-summary-row">
           <div>
             <span class="checkout-caption">TOTAL A PAGAR</span>
-            <div id="cajaResumenItems" class="checkout-items-hint">Selecciona un arreglo para empezar</div>
+            <div id="cajaResumenItems" class="checkout-items-hint">Selecciona una promo para empezar</div>
           </div>
           <div id="cajaTotalMonto" class="checkout-total">$0</div>
         </div>
@@ -433,7 +507,47 @@
       <div id="repartoList" class="orders-stack"></div>
     </section>
 
-    <!-- ==================== VISTA 4: CIERRE Y CONTROL ==================== -->
+    <!-- ==================== VISTA 4: INVENTARIO (SOLO USUARIO turka) ==================== -->
+    <section id="view-inventario" class="app-view" aria-labelledby="titulo-inventario">
+      <div class="section-intro">
+        <div>
+          <h2 id="titulo-inventario" class="view-title">Inventario</h2>
+          <p class="view-subtitle mb-0">Flores, productos e insumos al toque</p>
+        </div>
+        <button id="btnAgregarInvItem" type="button" class="btn-add-inv-item">
+          <i class="bi bi-plus-lg"></i>
+          <span>Agregar Item</span>
+        </button>
+      </div>
+
+      <!-- Alerta superior de Stock Bajo -->
+      <div id="invLowStockBanner" class="inv-alert-banner d-none" role="status">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+          <span id="invLowStockText">0 ítems con stock bajo</span>
+        </div>
+        <button id="btnFilterLowStock" type="button" class="btn-inv-alert-filter">Ver bajos</button>
+      </div>
+
+      <!-- Buscador en tiempo real -->
+      <div class="search-clients-wrap mb-3">
+        <i class="bi bi-search search-clients-icon"></i>
+        <input id="inputBuscarInventario" type="search" class="form-control turka-input ps-5" placeholder="Buscar flor, producto o insumo...">
+      </div>
+
+      <!-- Filtros de categoría tipo píldora -->
+      <div class="inv-cat-bar" role="tablist" aria-label="Filtrar inventario por categoría">
+        <button type="button" class="inv-cat-pill active" data-inv-cat="Todo" role="tab" aria-selected="true">Todo</button>
+        <button type="button" class="inv-cat-pill" data-inv-cat="Flores" role="tab" aria-selected="false">🌹 Flores</button>
+        <button type="button" class="inv-cat-pill" data-inv-cat="Productos" role="tab" aria-selected="false">🎁 Productos</button>
+        <button type="button" class="inv-cat-pill" data-inv-cat="Insumos" role="tab" aria-selected="false">🎀 Insumos</button>
+      </div>
+
+      <!-- Lista de ítems de inventario -->
+      <div id="inventarioList" class="inv-stack"></div>
+    </section>
+
+    <!-- ==================== VISTA 5: CIERRE Y CONTROL ==================== -->
     <section id="view-cierre" class="app-view" aria-labelledby="titulo-cierre">
       <div class="section-intro">
         <div>
@@ -592,6 +706,14 @@
       <span class="nav-label">Reparto</span>
     </button>
 
+    <button type="button" class="nav-tab" data-view="inventario">
+      <span class="nav-icon-wrap">
+        <i class="bi bi-box-seam-fill"></i>
+        <span id="navBadgeInventario" class="nav-badge d-none">0</span>
+      </span>
+      <span class="nav-label">Inventario</span>
+    </button>
+
     <button type="button" class="nav-tab" data-view="cierre">
       <span class="nav-icon-wrap">
         <i class="bi bi-graph-up-arrow"></i>
@@ -600,6 +722,74 @@
     </button>
   </nav>
   </div><!-- /#appShell -->
+
+  <!-- Modal Agregar / Editar Ítem de Inventario (Solo usuario turka) -->
+  <div class="modal fade" id="inventarioModal" tabindex="-1" aria-labelledby="inventarioModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom py-3 px-3">
+          <h5 id="inventarioModalTitle" class="modal-title fw-bold mb-0">Agregar Ítem de Inventario</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-3">
+          <input id="invFormId" type="hidden">
+
+          <div class="mb-3">
+            <label for="invFormNombre" class="field-label">Nombre *</label>
+            <input id="invFormNombre" type="text" class="form-control turka-input" placeholder="Ej: Rosas Rojas, Papel Coreano">
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label for="invFormCategoria" class="field-label">Categoría *</label>
+              <select id="invFormCategoria" class="form-select turka-input">
+                <option value="Flores">Flores</option>
+                <option value="Productos">Productos</option>
+                <option value="Insumos">Insumos</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label for="invFormUnidad" class="field-label">Unidad *</label>
+              <select id="invFormUnidad" class="form-select turka-input">
+                <option value="tallos">tallos</option>
+                <option value="unidades">unidades</option>
+                <option value="rollos">rollos</option>
+                <option value="paquetes">paquetes</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label for="invFormStock" class="field-label">Stock Actual *</label>
+              <input id="invFormStock" type="number" min="0" step="1" inputmode="numeric" class="form-control turka-input" placeholder="0">
+            </div>
+            <div class="col-6">
+              <label for="invFormMinimo" class="field-label">Stock Mínimo *</label>
+              <input id="invFormMinimo" type="number" min="0" step="1" inputmode="numeric" class="form-control turka-input" placeholder="5">
+            </div>
+          </div>
+
+          <div class="row g-2 mb-1">
+            <div class="col-6">
+              <label for="invFormCosto" class="field-label">Costo Unitario ($)</label>
+              <input id="invFormCosto" type="number" min="0" step="0.05" inputmode="decimal" class="form-control turka-input" placeholder="0.00">
+            </div>
+            <div class="col-6">
+              <label for="invFormPrecio" class="field-label">Precio Venta ($)</label>
+              <input id="invFormPrecio" type="number" min="0" step="0.25" inputmode="decimal" class="form-control turka-input" placeholder="Opcional">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top p-3">
+          <button type="button" class="btn btn-light fw-bold rounded-3 px-3" data-bs-dismiss="modal">Cancelar</button>
+          <button id="btnGuardarInvItem" type="button" class="btn btn-success fw-bold rounded-3 px-4 flex-grow-1">
+            <i class="bi bi-check2-circle me-1"></i> Guardar Ítem
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Directorio de Clientes Frecuentes (Solo usuario turka) -->
   <div class="modal fade" id="clientesModal" tabindex="-1" aria-labelledby="clientesModalTitle" aria-hidden="true">
@@ -647,7 +837,7 @@
   <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
   <!-- Configuración y Lógica TURKA -->
-  <script src="./config.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./config.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

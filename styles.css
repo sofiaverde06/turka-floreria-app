@@ -1568,6 +1568,537 @@ html, body {
   grid-template-columns: 1fr;
 }
 
+.bottom-nav.five-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.bottom-nav.five-tabs .nav-label {
+  font-size: 0.68rem;
+}
+
+/* ---------- Nuevo Flujo Caja Rápida (7 Bloques + Tarjetas Visuales) ---------- */
+.step-num-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--brand-green);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.promo-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.promo-card-btn {
+  position: relative;
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+
+.promo-card-btn:active {
+  transform: scale(0.97);
+}
+
+.promo-card-btn.active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  box-shadow: 0 6px 16px rgba(21, 128, 61, 0.2);
+}
+
+.promo-card-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #F1F5F9;
+  overflow: hidden;
+}
+
+.promo-card-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.promo-card-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--brand-green);
+  color: #FFFFFF;
+  font-size: 0.85rem;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+}
+
+.promo-card-btn.active .promo-card-check {
+  display: inline-flex;
+}
+
+.promo-card-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.promo-card-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.promo-card-price {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--brand-green);
+}
+
+.btn-upload-promo {
+  width: 100%;
+  min-height: 50px;
+  border: 2px dashed #94A3B8;
+  background: #F8FAFC;
+  color: var(--text-main);
+  border-radius: 14px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-upload-promo:active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+}
+
+.block-subdivider {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.extra-stock-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: var(--text-muted);
+}
+
+.extra-stock-tag.low {
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.custom-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.custom-extra-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.custom-extra-chip button {
+  border: none;
+  background: transparent;
+  color: #991B1B;
+  font-weight: 900;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.btn-add-custom-extra {
+  width: 100%;
+  min-height: 46px;
+  border: 2px dashed #CBD5E1;
+  background: #F8FAFC;
+  color: var(--text-main);
+  border-radius: 13px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.custom-extra-box {
+  margin-top: 10px;
+  background: #F8FAFC;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.delivery-mode-toggle,
+.note-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.delivery-mode-btn,
+.note-toggle-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 12px 10px;
+  min-height: 56px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.delivery-mode-btn.active[data-delivery-mode="delivery"] {
+  border-color: var(--sem-blue);
+  background: var(--sem-blue-soft);
+  color: #1E40AF;
+}
+
+.delivery-mode-btn.active[data-delivery-mode="pickup"] {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+}
+
+.note-toggle-btn.active[data-lleva-nota="no"] {
+  border-color: #6B7280;
+  background: #F3F4F6;
+  color: var(--text-main);
+}
+
+.note-toggle-btn.active[data-lleva-nota="si"] {
+  border-color: #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+}
+
+.delivery-details-wrap {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.btn-chip-copy-buyer {
+  border: 1px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pay-method-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-main);
+  border-radius: 14px;
+  padding: 12px 8px;
+  min-height: 54px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.pay-method-btn.active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+}
+
+/* Foto principal más grande en Pizarra del Armador */
+.taller-card.armador-focus .taller-photo-wrap {
+  height: 275px;
+}
+
+.badge-sin-nota {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #F3F4F6;
+  color: #4B5563;
+  border: 1px solid #D1D5DB;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+/* ---------- Módulo de Inventario (Solo usuario turka) ---------- */
+.btn-add-inv-item {
+  border: none;
+  background: linear-gradient(135deg, #16A34A, #15803D);
+  color: #FFFFFF;
+  border-radius: 13px;
+  padding: 9px 13px;
+  font-size: 0.84rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(21, 128, 61, 0.25);
+  white-space: nowrap;
+}
+
+.inv-alert-banner {
+  background: #FEF2F2;
+  border: 2px solid #FECACA;
+  color: #991B1B;
+  border-radius: 14px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-inv-alert-filter {
+  border: none;
+  background: #DC2626;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 0.76rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.inv-cat-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.inv-cat-pill {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 12px;
+  padding: 9px 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.inv-cat-pill.active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+}
+
+.inv-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inv-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(17, 24, 39, 0.05);
+  border-left: 5px solid var(--brand-green);
+}
+
+.inv-card.low-stock {
+  border-left-color: var(--sem-red);
+  background: #FFFCFC;
+}
+
+.inv-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.inv-name {
+  font-size: 1rem;
+  font-weight: 900;
+  margin: 0 0 2px;
+  color: var(--text-main);
+}
+
+.inv-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.badge-stock-bajo {
+  background: var(--sem-red);
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.badge-inv-cat {
+  background: #F1F5F9;
+  color: #334155;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.inv-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.inv-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-inv-step {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid var(--border-soft);
+  background: #F8FAFC;
+  color: var(--text-main);
+  font-size: 1.35rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.btn-inv-step.plus {
+  border-color: #86EFAC;
+  background: #ECFDF5;
+  color: #15803D;
+}
+
+.btn-inv-step.minus {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #DC2626;
+}
+
+.inv-stock-readout {
+  min-width: 72px;
+  text-align: center;
+}
+
+.inv-stock-num {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--text-main);
+}
+
+.inv-card.low-stock .inv-stock-num {
+  color: var(--sem-red);
+}
+
+.inv-stock-unit {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.inv-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-inv-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.btn-inv-icon.delete {
+  color: #DC2626;
+  border-color: #FECACA;
+  background: #FEF2F2;
+}
+
 /* ---------- Módulo de Reservas (Caja, Taller, Reparto y Cierre) ---------- */
 .schedule-toggle {
   display: grid;

@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * TURKA Florería — Backend REST API en Google Apps Script
- * Base de datos: Google Sheets (Hojas "Pedidos", "Catalogo", "Usuarios" y "Clientes")
+ * Base de datos: Google Sheets (Hojas "Pedidos", "Catalogo", "Usuarios", "Clientes" e "Inventario")
  * Almacenamiento de fotos: Google Drive (Carpeta "TURKA_Pedidos_Fotos")
  * ============================================================================
  *
@@ -18,6 +18,7 @@ const SHEET_PEDIDOS = "Pedidos";
 const SHEET_CATALOGO = "Catalogo";
 const SHEET_USUARIOS = "Usuarios";
 const SHEET_CLIENTES = "Clientes";
+const SHEET_INVENTARIO = "Inventario";
 const DRIVE_FOLDER_NAME = "TURKA_Pedidos_Fotos";
 
 const HEADERS_PEDIDOS = [
@@ -41,12 +42,27 @@ const HEADERS_PEDIDOS = [
   "Abono",
   "Saldo_Pendiente",
   "es_reserva",
-  "estado_pago"
+  "estado_pago",
+  "Tipo_Entrega",
+  "Receptor",
+  "Metodo_Pago",
+  "Lleva_Nota"
 ];
 
 const HEADERS_CATALOGO = ["tipo", "id", "nombre", "precio", "etiqueta", "icono", "activo"];
 const HEADERS_USUARIOS = ["usuario", "rol", "etiqueta", "pin", "activo"];
 const HEADERS_CLIENTES = ["Telefono", "Nombre", "Direccion", "Total_Pedidos", "Ultima_Compra"];
+const HEADERS_INVENTARIO = [
+  "ID",
+  "Nombre",
+  "Categoria",
+  "Unidad",
+  "Stock_Actual",
+  "Stock_Minimo",
+  "Costo_Unitario",
+  "Precio_Venta",
+  "Ultima_Actualizacion"
+];
 
 /**
  * GET: Devuelve los pedidos, catálogo y clientes desde Google Sheets.
@@ -70,6 +86,9 @@ function doGet(e) {
     }
     if (action === "todo" || action === "clientes") {
       response.clientes = getClientes_();
+    }
+    if (action === "todo" || action === "inventario") {
+      response.inventario = getInventario_();
     }
     if (action === "usuarios") {
       response.usuarios = getUsuariosPublicos_();
@@ -122,6 +141,16 @@ function doPost(e) {
     if (action === "guardar_cliente") {
       const result = upsertCliente_(body.cliente || body, false);
       return jsonResponse_({ ok: true, cliente: result });
+    }
+
+    if (action === "guardar_inventario") {
+      const result = upsertInventarioItem_(body.item || body);
+      return jsonResponse_({ ok: true, item: result });
+    }
+
+    if (action === "eliminar_inventario") {
+      const deleted = eliminarInventarioItem_(body.id || body.ID);
+      return jsonResponse_({ ok: deleted, id: body.id || body.ID });
     }
 
     throw new Error("Acción no reconocida: " + action);
@@ -244,6 +273,10 @@ function getPedidos_() {
       Saldo_Pendiente: saldo,
       es_reserva: esReserva,
       estado_pago: String(row[20] || (saldo === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
+      Tipo_Entrega: String(row[21] || "delivery"),
+      Receptor: String(row[22] || ""),
+      Metodo_Pago: String(row[23] || "Transferencia"),
+      Lleva_Nota: String(row[24] || "").toUpperCase() === "SI" || row[24] === true,
       sincronizado: true
     });
   }
@@ -308,7 +341,11 @@ function crearPedido_(pedido) {
     abono,
     saldoPendiente,
     pedido.es_reserva ? "SI" : "NO",
-    String(pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar"))
+    String(pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
+    String(pedido.Tipo_Entrega || pedido.tipo_entrega || "delivery"),
+    String(pedido.Receptor || pedido.receptor || ""),
+    String(pedido.Metodo_Pago || pedido.metodo_pago || "Transferencia"),
+    (pedido.Lleva_Nota || pedido.lleva_nota) ? "SI" : "NO"
   ];
 
   sheet.appendRow(row);
@@ -498,6 +535,90 @@ function upsertCliente_(datos, incrementCount) {
 }
 
 /* ============================================================================
+   LÓGICA DE INVENTARIO (HOJA "Inventario")
+   ============================================================================ */
+
+function getInventario_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_INVENTARIO);
+  if (!sheet) return [];
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+
+  const items = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    if (!row[0] && !row[1]) continue;
+    items.push({
+      ID: String(row[0] || "").trim(),
+      Nombre: String(row[1] || "").trim(),
+      Categoria: String(row[2] || "Productos").trim(),
+      Unidad: String(row[3] || "unidades").trim(),
+      Stock_Actual: Number(row[4]) || 0,
+      Stock_Minimo: Number(row[5]) || 0,
+      Costo_Unitario: Number(row[6]) || 0,
+      Precio_Venta: Number(row[7]) || 0,
+      Ultima_Actualizacion: String(row[8] || "")
+    });
+  }
+  return items;
+}
+
+function upsertInventarioItem_(item) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_INVENTARIO);
+
+  const id = String(item.ID || item.id || ("INV-" + Date.now().toString().slice(-5))).trim();
+  const nombre = String(item.Nombre || item.nombre || "").trim();
+  if (!nombre) throw new Error("Falta el nombre del ítem de inventario.");
+
+  const rowValues = [
+    id,
+    nombre,
+    String(item.Categoria || item.categoria || "Productos").trim(),
+    String(item.Unidad || item.unidad || "unidades").trim(),
+    Number(item.Stock_Actual !== undefined ? item.Stock_Actual : 0) || 0,
+    Number(item.Stock_Minimo !== undefined ? item.Stock_Minimo : 0) || 0,
+    Number(item.Costo_Unitario !== undefined ? item.Costo_Unitario : 0) || 0,
+    Number(item.Precio_Venta !== undefined ? item.Precio_Venta : 0) || 0,
+    String(item.Ultima_Actualizacion || new Date().toISOString())
+  ];
+
+  const rowIndex = findRowByOrderId_(sheet, id);
+  if (rowIndex > 0) {
+    sheet.getRange(rowIndex, 1, 1, HEADERS_INVENTARIO.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  return {
+    ID: rowValues[0],
+    Nombre: rowValues[1],
+    Categoria: rowValues[2],
+    Unidad: rowValues[3],
+    Stock_Actual: rowValues[4],
+    Stock_Minimo: rowValues[5],
+    Costo_Unitario: rowValues[6],
+    Precio_Venta: rowValues[7],
+    Ultima_Actualizacion: rowValues[8]
+  };
+}
+
+function eliminarInventarioItem_(id) {
+  const target = String(id || "").trim();
+  if (!target) return false;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_INVENTARIO);
+  const rowIndex = findRowByOrderId_(sheet, target);
+  if (rowIndex > 0) {
+    sheet.deleteRow(rowIndex);
+    return true;
+  }
+  return false;
+}
+
+/* ============================================================================
    LÓGICA DE CATÁLOGO
    ============================================================================ */
 
@@ -627,6 +748,29 @@ function ensureSheetsInitialized_() {
     clientesSheet.getRange(1, 1, 1, HEADERS_CLIENTES.length).setValues([HEADERS_CLIENTES]).setFontWeight("bold");
     clientesSheet.setFrozenRows(1);
     clientesSheet.getRange("A:A").setNumberFormat("@");
+  }
+
+  let inventarioSheet = ss.getSheetByName(SHEET_INVENTARIO);
+  if (!inventarioSheet) {
+    inventarioSheet = ss.insertSheet(SHEET_INVENTARIO);
+    inventarioSheet.getRange(1, 1, 1, HEADERS_INVENTARIO.length).setValues([HEADERS_INVENTARIO]).setFontWeight("bold");
+    inventarioSheet.setFrozenRows(1);
+
+    const nowIso = new Date().toISOString();
+    const defaultInvRows = [
+      ["INV-F01", "Rosas Rojas", "Flores", "tallos", 48, 24, 0.65, 2.5, nowIso],
+      ["INV-F02", "Girasoles", "Flores", "tallos", 8, 12, 0.9, 3.0, nowIso],
+      ["INV-F03", "Follaje Eucalipto", "Flores", "paquetes", 6, 4, 2.5, 0, nowIso],
+      ["INV-P01", "Chocolates Ferrero (x3)", "Productos", "unidades", 14, 5, 2.2, 5.0, nowIso],
+      ["INV-P02", "Globo Metalizado", "Productos", "unidades", 18, 6, 1.1, 4.0, nowIso],
+      ["INV-P03", "Peluche Oso Mediano", "Productos", "unidades", 3, 4, 4.5, 10.0, nowIso],
+      ["INV-P04", "Caja Cilíndrica Premium", "Productos", "unidades", 11, 5, 3.2, 8.0, nowIso],
+      ["INV-I01", "Papel Coreano Impermeable", "Insumos", "paquetes", 7, 3, 4.0, 0, nowIso],
+      ["INV-I02", "Cinta Satinada TURKA", "Insumos", "rollos", 5, 2, 2.8, 0, nowIso],
+      ["INV-I03", "Espuma Floral Oasis", "Insumos", "unidades", 4, 6, 1.4, 0, nowIso],
+      ["INV-I04", "Tarjetas Dedicatoria TURKA", "Insumos", "unidades", 45, 15, 0.2, 2.0, nowIso]
+    ];
+    inventarioSheet.getRange(2, 1, defaultInvRows.length, HEADERS_INVENTARIO.length).setValues(defaultInvRows);
   }
 }
 
