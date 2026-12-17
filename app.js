@@ -8,6 +8,21 @@
   const CFG = window.TURKA_CONFIG;
   const IS_DEMO = !CFG.API_URL || CFG.API_URL.trim() === "";
 
+  const WHATSAPP_CLIENT_TEMPLATE = [
+    "🌸 *PEDIDO TURKA FLOWERS* 🌸",
+    "Nombre y apellido:",
+    "Teléfono:",
+    "Pedido / Promo:",
+    "¿Deseas agregar algo más? (chocolates, globo, peluche, etc.):",
+    "¿Delivery o Pick Up?:",
+    "Si es Delivery - Nombre y teléfono de quien recibe:",
+    "Dirección exacta y referencia:",
+    "Fecha de entrega (Hoy o fecha):",
+    "Método de pago:",
+    "¿Lleva nota? (Sí/No):",
+    "¿Qué quieres que diga la nota?:"
+  ].join("\n");
+
   // Estados y transiciones del semáforo
   const ESTADOS = {
     por_pagar: {
@@ -71,6 +86,7 @@
       fotoReferenciaBase64: ""
     },
     ultimoResumenTexto: "",
+    lastGeneratedOrder: null,
     entregaTargetOrderId: null,
     deferredInstallPrompt: null,
     syncing: false
@@ -121,6 +137,22 @@
     els.statusBadge = document.getElementById("statusBadge");
     els.statusBadgeText = document.getElementById("statusBadgeText");
     els.btnInstallPwa = document.getElementById("btnInstallPwa");
+
+    // Barra WhatsApp, parser y Carta del Pedido
+    els.btnCopiarPlantillaWa = document.getElementById("btnCopiarPlantillaWa");
+    els.btnAbrirPegarWa = document.getElementById("btnAbrirPegarWa");
+    els.waParseNotice = document.getElementById("waParseNotice");
+    els.waParseNoticeText = document.getElementById("waParseNoticeText");
+    els.btnCerrarWaNotice = document.getElementById("btnCerrarWaNotice");
+    els.pegarWaModalEl = document.getElementById("pegarWaModal");
+    els.btnPegarDesdePortapapeles = document.getElementById("btnPegarDesdePortapapeles");
+    els.inputPegarWaTexto = document.getElementById("inputPegarWaTexto");
+    els.btnLeerLlenarWa = document.getElementById("btnLeerLlenarWa");
+    els.ordenCartaModalEl = document.getElementById("ordenCartaModal");
+    els.printableOrderCard = document.getElementById("printableOrderCard");
+    els.btnCartaCopiarWa = document.getElementById("btnCartaCopiarWa");
+    els.btnCartaVerTaller = document.getElementById("btnCartaVerTaller");
+    els.btnCartaImprimir = document.getElementById("btnCartaImprimir");
 
     // Caja
     els.scheduleBtns = document.querySelectorAll(".schedule-btn");
@@ -346,6 +378,20 @@
       els.inputMontoAbono.value = half > 0 ? String(half) : "";
       updateCajaLiveSummary();
     });
+
+    // WhatsApp: Copiar plantilla, Pegar pedido y Carta del Pedido
+    els.btnCopiarPlantillaWa.addEventListener("click", handleCopyClientTemplate);
+    els.btnAbrirPegarWa.addEventListener("click", openPegarWaModal);
+    els.btnCerrarWaNotice.addEventListener("click", () => els.waParseNotice.classList.add("d-none"));
+    els.btnPegarDesdePortapapeles.addEventListener("click", handlePasteFromClipboardToModal);
+    els.btnLeerLlenarWa.addEventListener("click", handleReadAndFillWhatsAppOrder);
+    els.btnCartaCopiarWa.addEventListener("click", async () => {
+      if (!state.ultimoResumenTexto) return;
+      const ok = await copyToClipboard(state.ultimoResumenTexto);
+      showToast(ok ? "Resumen copiado para enviar por WhatsApp" : "No se pudo copiar automáticamente", ok ? "success" : "warning");
+    });
+    els.btnCartaVerTaller.addEventListener("click", handleCartaGoToTaller);
+    els.btnCartaImprimir.addEventListener("click", () => window.print());
 
     // Producto extra personalizado
     els.btnToggleCustomExtra.addEventListener("click", () => {
@@ -1264,21 +1310,20 @@
       backendSynced = await postOrderToBackend(nuevoPedido);
     }
 
-    // 4. Actualizar UI y limpiar formulario
+    // 4. Actualizar UI, limpiar formulario y abrir Carta / Orden del Pedido
+    state.lastGeneratedOrder = nuevoPedido;
     renderAllViews();
     resetCajaForm();
     els.btnGuardarCopiar.disabled = false;
 
-    if (copied) {
-      const extraMsg = IS_DEMO
-        ? "Guardado y resumen copiado para WhatsApp"
-        : backendSynced
-          ? "Guardado en Sheets y resumen copiado para WhatsApp"
-          : "Guardado en local (sin conexión) y resumen copiado";
-      showToast(extraMsg, "success");
-    } else {
-      showToast("Pedido guardado. Toca 'Volver a copiar último resumen'", "warning");
-    }
+    const savedMsg = IS_DEMO
+      ? "Orden generada y resumen copiado"
+      : backendSynced
+        ? "Orden guardada en Sheets y resumen copiado"
+        : "Orden guardada en local (sin señal) y resumen copiado";
+    showToast(copied ? savedMsg : "Orden guardada. Puedes copiar el resumen desde la Carta.", copied ? "success" : "warning");
+
+    openOrderCartaModal(nuevoPedido);
   }
 
   function buildWhatsAppSummary(order) {
@@ -1373,6 +1418,7 @@
     els.inputCustomExtraNombre.value = "";
     els.inputCustomExtraPrecio.value = "";
     els.customExtraForm.classList.add("d-none");
+    if (els.waParseNotice) els.waParseNotice.classList.add("d-none");
     clearSelectedClientFields();
     els.inputDedicatoria.value = "";
 
@@ -1389,6 +1435,560 @@
     renderCustomExtrasChips();
     renderCajaCatalogo();
     updateCajaLiveSummary();
+  }
+
+  /* ==========================================================================
+     WHATSAPP: PLANTILLA, LECTOR INTELIGENTE (PARSER) Y CARTA DEL PEDIDO
+     ========================================================================== */
+  async function handleCopyClientTemplate() {
+    const ok = await copyToClipboard(WHATSAPP_CLIENT_TEMPLATE);
+    showToast(
+      ok ? "Plantilla copiada. Pégala en el WhatsApp del cliente 📋" : "No se pudo copiar automáticamente",
+      ok ? "success" : "warning"
+    );
+  }
+
+  function openPegarWaModal() {
+    if (!isAdmin()) return;
+    els.inputPegarWaTexto.value = "";
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.pegarWaModalEl).show();
+    }
+    setTimeout(() => els.inputPegarWaTexto.focus(), 200);
+  }
+
+  async function handlePasteFromClipboardToModal() {
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) {
+          els.inputPegarWaTexto.value = text;
+          showToast("Texto pegado desde el portapapeles", "success");
+          return;
+        }
+      }
+      showToast("Mantén presionado el cuadro y toca Pegar", "info");
+      els.inputPegarWaTexto.focus();
+    } catch (_) {
+      showToast("Mantén presionado el cuadro y toca Pegar", "info");
+      els.inputPegarWaTexto.focus();
+    }
+  }
+
+  function handleReadAndFillWhatsAppOrder() {
+    const raw = els.inputPegarWaTexto.value.trim();
+    if (!raw) {
+      showToast("Pega primero el mensaje de WhatsApp del cliente", "warning");
+      els.inputPegarWaTexto.focus();
+      return;
+    }
+
+    const parsed = parseWhatsAppOrderText(raw);
+    const report = applyParsedWhatsAppOrder(parsed);
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      const m = window.bootstrap.Modal.getInstance(els.pegarWaModalEl);
+      if (m) m.hide();
+    }
+
+    const warningsHtml = report.warnings.length
+      ? `<div class="mt-1 text-warning-emphasis">${report.warnings.map((w) => `• ${escapeHtml(w)}`).join("<br>")}</div>`
+      : `<div class="mt-1">Revisa los datos, sube la foto si aplica y pulsa <strong>GUARDAR Y GENERAR ORDEN</strong>.</div>`;
+
+    els.waParseNoticeText.innerHTML = `
+      <div><strong>Autollenado inteligente:</strong> ${report.filledCount} campo${report.filledCount === 1 ? "" : "s"} detectado${report.filledCount === 1 ? "" : "s"}.</div>
+      ${warningsHtml}
+    `;
+    els.waParseNotice.classList.remove("d-none");
+    window.scrollTo(0, 0);
+    showToast(`Orden autocompletada (${report.filledCount} campos)`, "success");
+  }
+
+  function parseWhatsAppOrderText(rawText) {
+    const result = {
+      nombre: "",
+      telefono: "",
+      pedido: "",
+      extras: "",
+      tipoEntrega: "",
+      receptor: "",
+      direccion: "",
+      fecha: "",
+      metodoPago: "",
+      llevaNota: "",
+      notaTexto: ""
+    };
+
+    const lines = String(rawText || "").split(/\r?\n/);
+    let lastField = null;
+
+    const detectFieldKey = (rawLabel) => {
+      const clean = normalizeSearchText(rawLabel)
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (!clean) return null;
+      if (clean.includes("quien recibe") || clean.includes("recibe") || clean.includes("receptor") || clean.includes("destinatario")) {
+        return "receptor";
+      }
+      if (clean.includes("nombre") || clean.includes("cliente")) return "nombre";
+      if (clean.includes("telefono") || clean.includes("celular") || clean.includes("whatsapp") || clean.includes("numero")) {
+        return "telefono";
+      }
+      if (clean.includes("pedido") || clean.includes("promo") || clean.includes("arreglo") || clean.includes("ramo")) {
+        return "pedido";
+      }
+      if (clean.includes("agregar") || clean.includes("algo mas") || clean.includes("extra") || clean.includes("adicional")) {
+        return "extras";
+      }
+      if (clean.includes("fecha") || clean.includes("para cuando")) return "fecha";
+      if (clean.includes("delivery o pick") || clean.includes("pick up") || clean.includes("pickup") || clean.includes("tipo de entrega") || clean === "entrega") {
+        return "tipoEntrega";
+      }
+      if (clean.includes("direccion") || clean.includes("referencia") || clean.includes("ubicacion")) {
+        return "direccion";
+      }
+      if (clean.includes("metodo de pago") || clean.includes("como paga") || clean.includes("pago")) {
+        return "metodoPago";
+      }
+      if (clean.includes("que quieres que diga") || clean.includes("que quiere que diga") || clean.includes("dedicatoria") || clean.includes("mensaje de la nota") || clean.includes("texto de la nota")) {
+        return "notaTexto";
+      }
+      if (clean.includes("lleva nota") || clean === "nota") {
+        return "llevaNota";
+      }
+      return null;
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      const normLine = normalizeSearchText(line);
+      if (normLine.includes("pedido turka")) {
+        lastField = null;
+        continue;
+      }
+
+      const colonIdx = line.indexOf(":");
+      if (colonIdx > 0) {
+        const labelPart = line.slice(0, colonIdx);
+        const valuePart = line.slice(colonIdx + 1).trim();
+        const fieldKey = detectFieldKey(labelPart);
+        if (fieldKey) {
+          if (valuePart) {
+            result[fieldKey] = result[fieldKey] ? `${result[fieldKey]} ${valuePart}` : valuePart;
+          }
+          lastField = fieldKey;
+          continue;
+        }
+      }
+
+      // Continuación de línea (ej: nota dedicatoria o dirección en 2 líneas)
+      if (lastField && (lastField === "notaTexto" || lastField === "direccion" || lastField === "pedido")) {
+        result[lastField] = result[lastField] ? `${result[lastField]}\n${line}` : line;
+      }
+    }
+
+    return result;
+  }
+
+  function isNegativeAnswer(val) {
+    const clean = normalizeSearchText(val).replace(/[^a-z0-9\s]/g, "").trim();
+    return !clean || ["no", "nada", "ninguno", "ninguna", "na", "sin", "no gracias", "nope"].includes(clean);
+  }
+
+  function parseSpanishFutureDate(rawVal) {
+    const clean = normalizeSearchText(rawVal).trim();
+    if (!clean) return { ymd: "", slot: "" };
+
+    let slot = "";
+    if (clean.includes("mediodia") || clean.includes("medio dia")) slot = "Mediodía";
+    else if (clean.includes("tarde") || clean.includes("pm")) slot = "Tarde";
+    else if (clean.includes("am") || (clean.includes("manana") && /\d/.test(clean))) slot = "Mañana";
+
+    if (clean.includes("hoy") || clean.includes("today")) {
+      return { ymd: getLocalYMD(), slot };
+    }
+
+    // "mañana" sin número de día -> fecha de mañana
+    if (clean.includes("manana") && !/\d/.test(clean)) {
+      return { ymd: getTomorrowYMD(), slot: slot || "Mañana" };
+    }
+
+    const now = new Date();
+    const curYear = now.getFullYear();
+
+    // Formato ISO YYYY-MM-DD
+    const isoMatch = clean.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+    if (isoMatch) {
+      const y = Number(isoMatch[1]);
+      const m = Number(isoMatch[2]);
+      const d = Number(isoMatch[3]);
+      return { ymd: buildValidYmd(y, m, d), slot };
+    }
+
+    // Formato DD/MM/YYYY o DD-MM-YYYY o DD/MM
+    const dmyMatch = clean.match(/\b(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?\b/);
+    if (dmyMatch) {
+      const d = Number(dmyMatch[1]);
+      const m = Number(dmyMatch[2]);
+      let y = dmyMatch[3] ? Number(dmyMatch[3]) : curYear;
+      if (y < 100) y += 2000;
+      let ymd = buildValidYmd(y, m, d);
+      if (!dmyMatch[3] && ymd && ymd < getLocalYMD()) {
+        ymd = buildValidYmd(curYear + 1, m, d);
+      }
+      return { ymd, slot };
+    }
+
+    // Formato texto en español: "20 de diciembre", "24 dic", "sabado 19 diciembre"
+    const months = {
+      ene: 1, enero: 1,
+      feb: 2, febrero: 2,
+      mar: 3, marzo: 3,
+      abr: 4, abril: 4,
+      may: 5, mayo: 5,
+      jun: 6, junio: 6,
+      jul: 7, julio: 7,
+      ago: 8, agosto: 8,
+      sep: 9, sept: 9, septiembre: 9,
+      oct: 10, octubre: 10,
+      nov: 11, noviembre: 11,
+      dic: 12, diciembre: 12
+    };
+    const textDateMatch = clean.match(/\b(\d{1,2})\s*(?:de\s*)?([a-z]{3,10})(?:\s*(?:de\s*|del\s*)?(20\d{2}))?\b/);
+    if (textDateMatch && months[textDateMatch[2]]) {
+      const d = Number(textDateMatch[1]);
+      const m = months[textDateMatch[2]];
+      let y = textDateMatch[3] ? Number(textDateMatch[3]) : curYear;
+      let ymd = buildValidYmd(y, m, d);
+      if (!textDateMatch[3] && ymd && ymd < getLocalYMD()) {
+        ymd = buildValidYmd(curYear + 1, m, d);
+      }
+      return { ymd, slot };
+    }
+
+    return { ymd: "", slot };
+  }
+
+  function buildValidYmd(y, m, d) {
+    if (m < 1 || m > 12 || d < 1 || d > 31) return "";
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return "";
+    return getLocalYMD(dt);
+  }
+
+  function applyParsedWhatsAppOrder(parsed) {
+    resetCajaForm();
+    let filledCount = 0;
+    const warnings = [];
+
+    // 1. Cliente y Teléfono (+ detección de cliente frecuente)
+    if (parsed.nombre) {
+      els.inputCliente.value = parsed.nombre.trim();
+      filledCount += 1;
+    }
+    if (parsed.telefono) {
+      els.inputTelefono.value = parsed.telefono.trim();
+      filledCount += 1;
+    }
+
+    const phoneDigits = normalizePhoneDigits(parsed.telefono);
+    const nameNorm = normalizeSearchText(parsed.nombre);
+    const existingClient = state.clientes.find((c) => {
+      const cDigits = normalizePhoneDigits(c.Telefono);
+      if (phoneDigits.length >= 6 && cDigits && cDigits === phoneDigits) return true;
+      if (!phoneDigits && nameNorm && normalizeSearchText(c.Nombre) === nameNorm) return true;
+      return false;
+    });
+    if (existingClient) {
+      state.selectedFrequentClient = existingClient;
+      if (!els.inputCliente.value && existingClient.Nombre) els.inputCliente.value = existingClient.Nombre;
+      if (!els.inputTelefono.value && existingClient.Telefono) els.inputTelefono.value = existingClient.Telefono;
+      if (!parsed.direccion && existingClient.Direccion) els.inputDireccion.value = existingClient.Direccion;
+      const totalCompras = Number(existingClient.Total_Pedidos) || 1;
+      els.frequentClientBadgeText.textContent = `Cliente frecuente (#${totalCompras} compra${totalCompras === 1 ? "" : "s"})`;
+      els.frequentClientBanner.classList.remove("d-none");
+    }
+
+    // 2. Pedido / Promo -> coincidencia con tarjetas visuales
+    if (parsed.pedido && !isNegativeAnswer(parsed.pedido)) {
+      const pNorm = normalizeSearchText(parsed.pedido);
+      const qtyMatch = pNorm.match(/^(\d+)\s*(?:x\s*)?/);
+      const qty = qtyMatch ? Math.max(1, Math.min(20, Number(qtyMatch[1]))) : 1;
+
+      let matchedPromo = state.catalogo.arreglos.find((a) => pNorm.includes(normalizeSearchText(a.nombre)));
+      if (!matchedPromo) {
+        if (pNorm.includes("girasol")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "caja_girasoles");
+        else if (pNorm.includes("rosa")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "ramo_12_rosas");
+        else if (pNorm.includes("especial") || pNorm.includes("premium")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "arreglo_especial");
+        else if (pNorm.includes("promo") || pNorm.includes("estado")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "promo_estado");
+      }
+
+      if (matchedPromo) {
+        state.caja.arreglos[matchedPromo.id] = qty;
+        filledCount += 1;
+      } else {
+        // Pedido personalizado no listado en la cuadrícula: lo agrega y avisa para confirmar precio/foto
+        const priceMatch = parsed.pedido.match(/\$\s*(\d+(?:[.,]\d+)?)/);
+        const parsedPrice = priceMatch ? Number(priceMatch[1].replace(",", ".")) : 0;
+        const cleanLabel = parsed.pedido.replace(/\$\s*\d+(?:[.,]\d+)?/g, "").trim();
+        state.caja.customExtras.push({
+          id: `wa_pedido_${Date.now()}`,
+          nombre: cleanLabel,
+          etiqueta: `+ ${cleanLabel.toUpperCase()}`,
+          precio: parsedPrice
+        });
+        filledCount += 1;
+        warnings.push(`Pedido personalizado detectado ("${cleanLabel}"): revisa el precio o sube foto de referencia.`);
+      }
+    } else {
+      warnings.push("No se detectó la promo/arreglo. Toca una tarjeta visual o sube la foto.");
+    }
+
+    // 3. Extras / Algo más
+    if (parsed.extras && !isNegativeAnswer(parsed.extras)) {
+      const eNorm = normalizeSearchText(parsed.extras);
+      let anyExtraMatched = false;
+
+      const extraKeywords = [
+        { id: "extra_chocolates", keys: ["chocolate", "ferrero", "bombon"] },
+        { id: "extra_globo", keys: ["globo", "burbuja", "helio"] },
+        { id: "extra_peluche", keys: ["peluche", "oso", "osito"] },
+        { id: "extra_tarjeta", keys: ["tarjeta"] }
+      ];
+
+      let leftoverText = parsed.extras;
+      extraKeywords.forEach((ek) => {
+        if (ek.keys.some((k) => eNorm.includes(k))) {
+          state.caja.extras.add(ek.id);
+          anyExtraMatched = true;
+          ek.keys.forEach((k) => {
+            leftoverText = leftoverText.replace(new RegExp(k + "s?", "ig"), "");
+          });
+        }
+      });
+
+      // Si mencionó algún otro producto fuera de los 4 botones rápidos, añadirlo a productos adicionales
+      const cleanedLeftover = leftoverText
+        .replace(/[,+•/]+/g, " ")
+        .replace(/\b(y|con|un|una|unos|unas|de|extra|mas|más)\b/ig, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (cleanedLeftover.length >= 3 && !isNegativeAnswer(cleanedLeftover)) {
+        const pMatch = cleanedLeftover.match(/\$\s*(\d+(?:[.,]\d+)?)/);
+        const precio = pMatch ? Number(pMatch[1].replace(",", ".")) : 0;
+        const label = cleanedLeftover.replace(/\$\s*\d+(?:[.,]\d+)?/g, "").trim();
+        if (label) {
+          state.caja.customExtras.push({
+            id: `wa_extra_${Date.now()}`,
+            nombre: label,
+            etiqueta: `+ ${label.toUpperCase()}`,
+            precio
+          });
+          anyExtraMatched = true;
+          if (precio === 0) {
+            warnings.push(`Extra adicional "${label}" agregado con $0: ajusta su precio si aplica.`);
+          }
+        }
+      }
+
+      if (anyExtraMatched) filledCount += 1;
+    }
+
+    // 4. Tipo de Entrega (Delivery vs Pick Up), Receptor y Dirección
+    const entregaNorm = normalizeSearchText(parsed.tipoEntrega);
+    if (entregaNorm.includes("pick") || entregaNorm.includes("retir") || entregaNorm.includes("tienda") || entregaNorm.includes("local")) {
+      state.caja.tipoEntrega = "pickup";
+      filledCount += 1;
+    } else if (entregaNorm.includes("delivery") || entregaNorm.includes("envio") || entregaNorm.includes("domicilio") || parsed.direccion || parsed.receptor) {
+      state.caja.tipoEntrega = "delivery";
+      if (entregaNorm) filledCount += 1;
+    }
+
+    if (parsed.receptor && !isNegativeAnswer(parsed.receptor)) {
+      els.inputReceptor.value = parsed.receptor.trim();
+      filledCount += 1;
+    }
+    if (parsed.direccion && !isNegativeAnswer(parsed.direccion)) {
+      els.inputDireccion.value = parsed.direccion.trim();
+      filledCount += 1;
+      const dirNorm = normalizeSearchText(`${parsed.direccion} ${parsed.tipoEntrega}`);
+      if (dirNorm.includes("norte")) state.caja.entregaId = "delivery_norte";
+      else if (dirNorm.includes("sur") || dirNorm.includes("valle")) state.caja.entregaId = "delivery_sur";
+      else state.caja.entregaId = "delivery_centro";
+    }
+
+    // 5. Fecha de entrega (Hoy vs Reserva futura)
+    if (parsed.fecha) {
+      const parsedDate = parseSpanishFutureDate(parsed.fecha);
+      if (parsedDate.ymd && parsedDate.ymd > getLocalYMD()) {
+        state.caja.tipoProgramacion = "reserva";
+        state.caja.fechaEntrega = parsedDate.ymd;
+        els.inputFechaReserva.value = parsedDate.ymd;
+        if (parsedDate.slot) state.caja.horaEntrega = parsedDate.slot;
+        filledCount += 1;
+      } else if (parsedDate.ymd) {
+        state.caja.tipoProgramacion = "hoy";
+        filledCount += 1;
+      } else {
+        warnings.push(`No se pudo interpretar la fecha "${parsed.fecha}": verifica si es Para Hoy o Reserva.`);
+      }
+    }
+
+    // 6. Método de pago
+    if (parsed.metodoPago) {
+      const pmNorm = normalizeSearchText(parsed.metodoPago);
+      if (pmNorm.includes("movil") || pmNorm.includes("zelle")) state.caja.metodoPago = "Pago Móvil / Zelle";
+      else if (pmNorm.includes("efectivo") || pmNorm.includes("cash")) state.caja.metodoPago = "Efectivo";
+      else if (pmNorm.includes("punto") || pmNorm.includes("tarjeta") || pmNorm.includes("credito") || pmNorm.includes("debito")) state.caja.metodoPago = "Punto / Tarjeta";
+      else if (pmNorm.includes("transfer") || pmNorm.includes("banco")) state.caja.metodoPago = "Transferencia";
+      filledCount += 1;
+    }
+
+    // 7. Nota / Dedicatoria
+    const llevaNotaNorm = normalizeSearchText(parsed.llevaNota);
+    const hasNoteText = Boolean(parsed.notaTexto && !isNegativeAnswer(parsed.notaTexto));
+    if (hasNoteText) {
+      state.caja.llevaNota = true;
+      els.inputDedicatoria.value = parsed.notaTexto.trim();
+      filledCount += 1;
+    } else if (llevaNotaNorm.startsWith("si")) {
+      state.caja.llevaNota = true;
+      filledCount += 1;
+    } else if (llevaNotaNorm.startsWith("no")) {
+      state.caja.llevaNota = false;
+      filledCount += 1;
+    }
+
+    // Refrescar toda la UI de Caja Rápida
+    syncReservationFormUi();
+    syncDeliveryModeUi();
+    syncNoteToggleUi();
+    renderPaymentMethods();
+    renderCustomExtrasChips();
+    renderCajaCatalogo();
+    updateCajaLiveSummary();
+
+    return { filledCount, warnings };
+  }
+
+  function openOrderCartaModal(order) {
+    if (!order || !els.printableOrderCard) return;
+
+    const productosStr = (order.arreglos || [])
+      .map((a) => `${a.cantidad > 1 ? `${a.cantidad}× ` : ""}${a.nombre}`)
+      .join(" + ");
+
+    const extrasHtml = (order.extras && order.extras.length > 0)
+      ? `<div class="extras-row mb-2">
+           ${order.extras.map((ex) => `<span class="badge-extra-yellow"><i class="bi bi-plus-circle-fill me-1"></i>+ ${escapeHtml(ex.nombre)}</span>`).join("")}
+         </div>`
+      : "";
+
+    const entregaTexto = order.Tipo_Entrega === "pickup"
+      ? "🛍️ Pick Up (Retiro en tienda)"
+      : `🚚 ${order.entrega ? order.entrega.nombre : "Delivery"} — ${order.direccion}`;
+
+    const fechaTexto = order.es_reserva && order.Fecha_Entrega
+      ? `📅 Reserva: ${formatHumanDate(order.Fecha_Entrega)} (${order.Hora_Entrega || "Mañana"})`
+      : `⚡ Para Hoy (${formatTime(order.fecha_iso)})`;
+
+    let pagoEstadoTexto = "Por Pagar";
+    if (order.es_reserva) {
+      if ((Number(order.Saldo_Pendiente) || 0) <= 0) pagoEstadoTexto = "Pagado Total ✓";
+      else if ((Number(order.Abono) || 0) > 0) pagoEstadoTexto = `Abono ${formatMoney(order.Abono)} • Saldo ${formatMoney(order.Saldo_Pendiente)}`;
+      else pagoEstadoTexto = `Por Pagar (${formatMoney(order.Saldo_Pendiente)})`;
+    } else if (order.estado !== "por_pagar") {
+      pagoEstadoTexto = "Pagado ✓";
+    }
+
+    const tieneNota = order.Lleva_Nota !== undefined
+      ? Boolean(order.Lleva_Nota)
+      : (order.dedicatoria && order.dedicatoria !== "Sin nota" && order.dedicatoria !== "Sin dedicatoria");
+
+    const notaBlockHtml = tieneNota
+      ? `<div class="carta-note-highlight">
+           <span class="carta-note-label"><i class="bi bi-envelope-heart-fill me-1"></i>Nota Dedicatoria</span>
+           <p class="carta-note-body">“${escapeHtml(order.dedicatoria)}”</p>
+         </div>`
+      : `<div class="badge-sin-nota w-100 justify-content-center mb-0">
+           <i class="bi bi-slash-circle"></i> Sin nota dedicatoria
+         </div>`;
+
+    els.printableOrderCard.innerHTML = `
+      <div class="carta-header">
+        <div class="carta-brand">
+          <img src="./logo.png" alt="TURKA Flowers" class="carta-logo">
+          <div>
+            <div class="fw-bold fs-6 lh-1">TURKA Flowers</div>
+            <small class="text-muted">Carta / Orden de Pedido</small>
+          </div>
+        </div>
+        <span class="carta-order-num">#${escapeHtml(order.id)}</span>
+      </div>
+
+      ${order.foto_referencia ? `
+        <div class="carta-photo-wrap">
+          <img src="${escapeAttr(order.foto_referencia)}" alt="Arreglo ${escapeAttr(order.id)}">
+        </div>
+      ` : ""}
+
+      <div class="fw-bold fs-6 mb-2">${escapeHtml(productosStr)}</div>
+      ${extrasHtml}
+
+      <div class="carta-info-grid">
+        <div class="carta-row">
+          <span class="carta-row-label">Cliente</span>
+          <span class="carta-row-val">${escapeHtml(order.cliente)} (${escapeHtml(order.telefono || "S/N")})</span>
+        </div>
+        <div class="carta-row">
+          <span class="carta-row-label">Programación</span>
+          <span class="carta-row-val">${escapeHtml(fechaTexto)}</span>
+        </div>
+        ${order.Receptor ? `
+          <div class="carta-row">
+            <span class="carta-row-label">Recibe</span>
+            <span class="carta-row-val">${escapeHtml(order.Receptor)}</span>
+          </div>
+        ` : ""}
+        <div class="carta-row">
+          <span class="carta-row-label">Entrega</span>
+          <span class="carta-row-val">${escapeHtml(entregaTexto)}</span>
+        </div>
+        <div class="carta-row">
+          <span class="carta-row-label">Pago</span>
+          <span class="carta-row-val">${escapeHtml(order.Metodo_Pago || "Transferencia")} • ${escapeHtml(pagoEstadoTexto)}</span>
+        </div>
+        <div class="carta-row border-0 pb-0">
+          <span class="carta-row-label">Total</span>
+          <span class="carta-row-val text-success fs-5">${formatMoney(order.total)}</span>
+        </div>
+      </div>
+
+      ${notaBlockHtml}
+    `;
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.ordenCartaModalEl).show();
+    }
+  }
+
+  function handleCartaGoToTaller() {
+    if (window.bootstrap && window.bootstrap.Modal) {
+      const m = window.bootstrap.Modal.getInstance(els.ordenCartaModalEl);
+      if (m) m.hide();
+    }
+
+    const order = state.lastGeneratedOrder;
+    if (order) {
+      state.tallerFilter = isFutureReservation(order) ? "reservas" : (order.estado || "por_pagar");
+      syncSemaphoreActiveUi();
+    }
+    switchView("taller");
   }
 
   /* ==========================================================================

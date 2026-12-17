@@ -2590,6 +2590,260 @@ body, button, input, select, textarea, .btn, .form-control, .form-select, .card,
   gap: 7px;
 }
 
+/* ---------- Barra WhatsApp (Plantilla + Pegar) y Carta del Pedido ---------- */
+.wa-quick-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.btn-wa-quick {
+  border-radius: 15px;
+  padding: 11px 10px;
+  min-height: 54px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: left;
+  transition: transform 0.12s ease;
+}
+
+.btn-wa-quick:active {
+  transform: scale(0.97);
+}
+
+.btn-wa-template {
+  border: 2px solid #BBF7D0;
+  background: #FFFFFF;
+  color: #166534;
+  box-shadow: 0 3px 10px rgba(21, 128, 61, 0.08);
+}
+
+.btn-wa-paste {
+  border: 2px solid #15803D;
+  background: linear-gradient(135deg, #ECFDF5, #DCFCE7);
+  color: #14532D;
+  box-shadow: 0 3px 10px rgba(21, 128, 61, 0.14);
+}
+
+.wa-parse-notice {
+  background: #EFF6FF;
+  border: 2px solid #BFDBFE;
+  color: #1E3A8A;
+  border-radius: 15px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  animation: fadeSlideIn 0.2s ease-out;
+}
+
+.wa-parse-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.wa-paste-textarea {
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+/* Carta / Orden visual del Pedido */
+.order-carta-sheet {
+  background: #FFFFFF;
+  border-radius: 20px;
+  padding: 18px;
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 6px 20px rgba(17, 24, 39, 0.08);
+}
+
+.carta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 2px dashed #E5E7EB;
+  margin-bottom: 12px;
+}
+
+.carta-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.carta-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #FBCFE8;
+  background: #FCE7F3;
+}
+
+.carta-order-num {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brand-green-dark);
+  background: #ECFDF5;
+  border: 1px solid #BBF7D0;
+  border-radius: 999px;
+  padding: 4px 11px;
+  white-space: nowrap;
+}
+
+.carta-photo-wrap {
+  width: 100%;
+  height: 185px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #F1F5F9;
+  margin-bottom: 12px;
+}
+
+.carta-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.carta-info-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.84rem;
+  margin-bottom: 12px;
+}
+
+.carta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #F3F4F6;
+}
+
+.carta-row-label {
+  color: var(--text-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.carta-row-val {
+  color: var(--text-main);
+  font-weight: 700;
+  text-align: right;
+}
+
+.carta-note-highlight {
+  background: linear-gradient(135deg, #FFFDF2, #FEF9C3);
+  border: 2px solid #FDE047;
+  border-radius: 16px;
+  padding: 14px;
+  text-align: center;
+  margin-top: 10px;
+}
+
+.carta-note-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #92400E;
+  margin-bottom: 5px;
+}
+
+.carta-note-body {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.btn-carta-action {
+  min-height: 48px;
+  border-radius: 13px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+}
+
+.btn-carta-wa {
+  background: linear-gradient(135deg, #16A34A, #15803D);
+  color: #FFFFFF;
+}
+
+.btn-carta-taller {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 2px solid #BFDBFE;
+}
+
+.btn-carta-print {
+  background: #F3F4F6;
+  color: #111827;
+  border: 2px solid #D1D5DB;
+}
+
+/* Impresión limpia: solo la Carta del Pedido sin menús ni controles */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  #loginScreen,
+  #appShell,
+  .turka-toast-container,
+  .modal-backdrop,
+  .no-print {
+    display: none !important;
+  }
+  #ordenCartaModal {
+    position: static !important;
+    display: block !important;
+    opacity: 1 !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+  #ordenCartaModal .modal-dialog {
+    max-width: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+  #ordenCartaModal .modal-content,
+  #ordenCartaModal .modal-body {
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .order-carta-sheet {
+    box-shadow: none !important;
+    border: 2px solid #111827 !important;
+    border-radius: 14px !important;
+    padding: 20px !important;
+  }
+}
+
 /* Ajustes para pantallas muy estrechas (<360px) */
 @media (max-width: 360px) {
   .touch-grid-3 {

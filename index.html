@@ -25,7 +25,7 @@
   <!-- Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
   <!-- Estilos personalizados TURKA -->
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
 </head>
 <body>
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
@@ -168,6 +168,27 @@
             <i class="bi bi-arrow-counterclockwise"></i>
           </button>
         </div>
+      </div>
+
+      <!-- Barra Rápida WhatsApp: Copiar Plantilla + Pegar Pedido -->
+      <div class="wa-quick-bar">
+        <button id="btnCopiarPlantillaWa" type="button" class="btn-wa-quick btn-wa-template">
+          <span aria-hidden="true">📋</span>
+          <span>Copiar Plantilla para Cliente</span>
+        </button>
+        <button id="btnAbrirPegarWa" type="button" class="btn-wa-quick btn-wa-paste">
+          <span aria-hidden="true">📥</span>
+          <span>Pegar Pedido de WhatsApp</span>
+        </button>
+      </div>
+
+      <!-- Aviso de revisión tras autollenado inteligente -->
+      <div id="waParseNotice" class="wa-parse-notice d-none" role="status" aria-live="polite">
+        <div class="wa-parse-content">
+          <i class="bi bi-magic fs-5 flex-shrink-0"></i>
+          <div id="waParseNoticeText"></div>
+        </div>
+        <button id="btnCerrarWaNotice" type="button" class="btn-close btn-sm" aria-label="Cerrar aviso"></button>
       </div>
 
       <!-- BLOQUE 1: DATOS DEL CLIENTE (CON AUTOCOMPLETADO) -->
@@ -440,8 +461,8 @@
         </div>
 
         <button id="btnGuardarCopiar" type="button" class="btn-giant-green">
-          <i class="bi bi-whatsapp fs-4"></i>
-          <span>GUARDAR Y COPIAR RESUMEN</span>
+          <i class="bi bi-file-earmark-check-fill fs-4"></i>
+          <span>GUARDAR Y GENERAR ORDEN</span>
         </button>
 
         <button id="btnCopiarUltimo" type="button" class="btn-reCopy d-none">
@@ -724,6 +745,79 @@
   </nav>
   </div><!-- /#appShell -->
 
+  <!-- Modal Pegar Pedido de WhatsApp (Autollenado inteligente) -->
+  <div class="modal fade" id="pegarWaModal" tabindex="-1" aria-labelledby="pegarWaModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom py-3 px-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-success-subtle text-success"><i class="bi bi-whatsapp"></i></span>
+            <div>
+              <h5 id="pegarWaModalTitle" class="modal-title fw-bold mb-0">Pegar Pedido de WhatsApp</h5>
+              <small class="text-muted">Pega la respuesta del cliente para llenar la orden</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label for="inputPegarWaTexto" class="field-label mb-0">Mensaje del cliente:</label>
+            <button id="btnPegarDesdePortapapeles" type="button" class="btn-chip-copy-buyer">
+              <i class="bi bi-clipboard-plus me-1"></i>Pegar aquí
+            </button>
+          </div>
+          <textarea
+            id="inputPegarWaTexto"
+            rows="9"
+            class="form-control turka-input wa-paste-textarea"
+            placeholder="Pega aquí el mensaje que llenó el cliente en WhatsApp..."></textarea>
+          <div class="small text-muted mt-2">
+            <i class="bi bi-info-circle me-1"></i>Detecta cliente, teléfono, promo, extras, delivery/pick up, fecha (reserva), método de pago y nota automáticamente.
+          </div>
+        </div>
+        <div class="modal-footer border-top p-3">
+          <button type="button" class="btn btn-light fw-bold rounded-3 px-3" data-bs-dismiss="modal">Cancelar</button>
+          <button id="btnLeerLlenarWa" type="button" class="btn btn-success fw-bold rounded-3 px-4 flex-grow-1">
+            <i class="bi bi-magic me-1"></i> Leer y Llenar Orden
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Carta / Orden del Pedido (Vista previa + Impresión limpia) -->
+  <div class="modal fade" id="ordenCartaModal" tabindex="-1" aria-labelledby="ordenCartaModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom py-2 px-3 no-print">
+          <h5 id="ordenCartaModalTitle" class="modal-title fw-bold fs-6 mb-0">
+            <i class="bi bi-receipt-cutoff text-success me-1"></i> Carta / Orden del Pedido
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-3 bg-light">
+          <div id="printableOrderCard" class="order-carta-sheet"></div>
+        </div>
+        <div class="modal-footer border-top p-3 d-flex flex-column gap-2 no-print">
+          <button id="btnCartaCopiarWa" type="button" class="btn-carta-action btn-carta-wa w-100">
+            <i class="bi bi-whatsapp fs-5"></i>
+            <span>Copiar Resumen WhatsApp</span>
+          </button>
+          <div class="d-grid gap-2 w-100" style="grid-template-columns: 1fr 1fr;">
+            <button id="btnCartaVerTaller" type="button" class="btn-carta-action btn-carta-taller">
+              <i class="bi bi-kanban-fill"></i>
+              <span>Ver en Taller</span>
+            </button>
+            <button id="btnCartaImprimir" type="button" class="btn-carta-action btn-carta-print">
+              <i class="bi bi-printer-fill"></i>
+              <span>Imprimir / Guardar Carta</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Agregar / Editar Ítem de Inventario (Solo usuario turka) -->
   <div class="modal fade" id="inventarioModal" tabindex="-1" aria-labelledby="inventarioModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -838,7 +932,7 @@
   <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
   <!-- Configuración y Lógica TURKA -->
-  <script src="./config.js?v=6"></script>
-  <script src="./app.js?v=6"></script>
+  <script src="./config.js?v=7"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
