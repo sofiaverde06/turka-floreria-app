@@ -25,7 +25,7 @@
   <!-- Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
   <!-- Estilos personalizados TURKA -->
-  <link rel="stylesheet" href="./styles.css?v=7">
+  <link rel="stylesheet" href="./styles.css?v=8">
 </head>
 <body>
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
@@ -182,6 +182,33 @@
         </button>
       </div>
 
+      <!-- Indicador / Control Tasa del Día (BDV / BCV) -->
+      <div class="rate-bar-card">
+        <div class="rate-bar-main">
+          <div class="rate-bar-info">
+            <span class="rate-badge-dot"><i class="bi bi-currency-exchange"></i></span>
+            <div>
+              <span class="rate-label">Tasa del día (BDV / BCV)</span>
+              <strong id="cajaRateValue" class="rate-value">52,00 Bs/$</strong>
+            </div>
+          </div>
+          <div class="rate-bar-actions">
+            <button id="btnFetchBcvCaja" type="button" class="btn-rate-mini" title="Intentar leer tasa oficial BCV" aria-label="Actualizar tasa BCV">
+              <i class="bi bi-arrow-repeat"></i>
+              <span>BCV</span>
+            </button>
+            <button id="btnToggleEditRateCaja" type="button" class="btn-rate-mini btn-rate-edit" aria-label="Editar tasa del día">
+              <i class="bi bi-pencil-fill"></i>
+              <span>Editar</span>
+            </button>
+          </div>
+        </div>
+        <div id="cajaRateEditor" class="rate-inline-editor d-none">
+          <input id="inputRateCaja" type="number" min="0.01" step="0.01" inputmode="decimal" class="form-control turka-input py-2" placeholder="Ej: 52.45">
+          <button id="btnSaveRateCaja" type="button" class="btn btn-success fw-bold rounded-3 px-3">Guardar</button>
+        </div>
+      </div>
+
       <!-- Aviso de revisión tras autollenado inteligente -->
       <div id="waParseNotice" class="wa-parse-notice d-none" role="status" aria-live="polite">
         <div class="wa-parse-content">
@@ -239,14 +266,19 @@
         </div>
       </div>
 
-      <!-- BLOQUE 2: EL PEDIDO (TARJETAS VISUALES CON FOTO + FOTO PROMO + FECHA) -->
+      <!-- BLOQUE 2: EL PEDIDO (TARJETAS VISUALES CON FOTO + CÓDIGO REF + FECHA) -->
       <div class="turka-card">
-        <div class="card-section-header">
-          <span class="step-num-badge">2</span>
-          <div>
-            <h3 class="section-label mb-0">El Pedido</h3>
-            <small class="text-muted">Toca la foto de la promo o sube una captura</small>
+        <div class="card-section-header justify-content-between">
+          <div class="d-flex align-items-center gap-2">
+            <span class="step-num-badge">2</span>
+            <div>
+              <h3 class="section-label mb-0">El Pedido</h3>
+              <small class="text-muted">Toca la foto o usa el código REF</small>
+            </div>
           </div>
+          <button id="btnGestionarCatalogo" type="button" class="btn-edit-catalog-mini" aria-label="Gestionar catálogo de ramos y códigos REF">
+            <i class="bi bi-sliders2"></i> Catálogo
+          </button>
         </div>
 
         <!-- Cuadrícula visual de Promociones y Arreglos con foto -->
@@ -397,6 +429,12 @@
 
         <div id="gridMetodoPago" class="pay-method-grid" role="radiogroup" aria-label="Método de pago"></div>
 
+        <!-- Sub-selector obligatorio cuando elige Transferencias Externas -->
+        <div id="subMetodoExternoWrap" class="sub-method-box d-none">
+          <label class="field-label mb-2"><i class="bi bi-globe2 text-primary me-1"></i>Elige la plataforma externa *</label>
+          <div id="gridSubMetodoExterno" class="sub-method-grid" role="radiogroup" aria-label="Plataforma de transferencia externa"></div>
+        </div>
+
         <!-- Estado de pago y Abono (visible cuando el pedido es Reserva) -->
         <div id="reservaPaymentWrap" class="reserva-panel d-none">
           <label class="field-label">Estado de pago de la reserva</label>
@@ -450,14 +488,17 @@
         </div>
       </div>
 
-      <!-- BLOQUE 7: TOTAL EN VIVO Y BOTÓN FINAL -->
+      <!-- BLOQUE 7: TOTAL EN VIVO (USD + Bs) Y BOTÓN FINAL -->
       <div class="checkout-card">
         <div class="checkout-summary-row">
           <div>
             <span class="checkout-caption">TOTAL A PAGAR</span>
             <div id="cajaResumenItems" class="checkout-items-hint">Selecciona una promo para empezar</div>
           </div>
-          <div id="cajaTotalMonto" class="checkout-total">$0</div>
+          <div class="checkout-totals-stack">
+            <div id="cajaTotalMonto" class="checkout-total">$0.00</div>
+            <div id="cajaTotalBs" class="checkout-total-bs">Bs. 0,00</div>
+          </div>
         </div>
 
         <button id="btnGuardarCopiar" type="button" class="btn-giant-green">
@@ -655,6 +696,27 @@
         </div>
       </div>
 
+      <!-- Configuración Tasa BDV / BCV del día (Solo turka) -->
+      <div class="turka-card">
+        <div class="card-section-header justify-content-between mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-primary-subtle text-primary"><i class="bi bi-currency-exchange"></i></span>
+            <div>
+              <h3 class="section-label mb-0">Tasa del Día (BDV / BCV)</h3>
+              <small id="cierreRateMeta" class="text-muted">Conversión automática USD → Bs</small>
+            </div>
+          </div>
+          <strong id="cierreRateBadge" class="badge rounded-pill text-bg-primary fs-6 px-3 py-2">52,00 Bs/$</strong>
+        </div>
+        <div class="d-flex gap-2">
+          <input id="inputRateCierre" type="number" min="0.01" step="0.01" inputmode="decimal" class="form-control turka-input" placeholder="Ej: 52.45">
+          <button id="btnSaveRateCierre" type="button" class="btn btn-success fw-bold rounded-3 px-3 text-nowrap">Guardar</button>
+          <button id="btnFetchBcvCierre" type="button" class="btn btn-outline-primary fw-bold rounded-3 px-3 text-nowrap" title="Leer tasa oficial BCV">
+            <i class="bi bi-arrow-repeat"></i> BCV
+          </button>
+        </div>
+      </div>
+
       <!-- Acceso rápido al Directorio de Clientes Frecuentes (Solo turka) -->
       <div class="turka-card">
         <div class="card-section-header justify-content-between mb-2">
@@ -744,6 +806,63 @@
     </button>
   </nav>
   </div><!-- /#appShell -->
+
+  <!-- Modal Gestión de Catálogo de Ramos y Códigos REF (Solo usuario turka) -->
+  <div class="modal fade" id="catalogoModal" tabindex="-1" aria-labelledby="catalogoModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+      <div class="modal-content border-0 rounded-4 overflow-hidden">
+        <div class="modal-header border-bottom py-3 px-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-success-subtle text-success"><i class="bi bi-flower1"></i></span>
+            <div>
+              <h5 id="catalogoModalTitle" class="modal-title fw-bold mb-0">Catálogo y Códigos REF</h5>
+              <small class="text-muted">Agrega o edita código, nombre, precio y foto</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body bg-light p-3">
+          <!-- Formulario agregar / editar ramo -->
+          <div class="turka-card mb-3">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <strong id="catFormHeading" class="small text-uppercase text-success">Nuevo ramo / promo</strong>
+              <button id="btnCatFormReset" type="button" class="btn btn-sm btn-link text-muted p-0 d-none">Cancelar edición</button>
+            </div>
+            <input id="catFormId" type="hidden">
+            <div class="row g-2 mb-2">
+              <div class="col-5">
+                <label for="catFormRef" class="field-label">Código REF *</label>
+                <input id="catFormRef" type="text" class="form-control turka-input text-uppercase" placeholder="Ej: TK-04">
+              </div>
+              <div class="col-7">
+                <label for="catFormPrecio" class="field-label">Precio (USD $) *</label>
+                <input id="catFormPrecio" type="number" min="0" step="0.5" inputmode="decimal" class="form-control turka-input" placeholder="Ej: 38">
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="catFormNombre" class="field-label">Nombre del Ramo / Promo *</label>
+              <input id="catFormNombre" type="text" class="form-control turka-input" placeholder="Ej: Ramo 24 Rosas">
+            </div>
+            <div class="mb-3">
+              <label class="field-label">Foto del Ramo</label>
+              <input id="catFormFotoInput" type="file" accept="image/*" class="d-none">
+              <div class="d-flex align-items-center gap-2">
+                <img id="catFormFotoPreview" src="" alt="Vista previa" class="cat-form-thumb d-none">
+                <button id="btnCatElegirFoto" type="button" class="btn btn-outline-secondary fw-bold rounded-3 flex-grow-1 py-2">
+                  <i class="bi bi-camera-fill me-1"></i> Elegir / Cambiar foto
+                </button>
+              </div>
+            </div>
+            <button id="btnGuardarCatalogoItem" type="button" class="btn btn-success w-100 fw-bold rounded-3 py-2">
+              <i class="bi bi-check2-circle me-1"></i> Guardar en Catálogo
+            </button>
+          </div>
+
+          <div id="catalogoManageList" class="clients-directory-stack"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Pegar Pedido de WhatsApp (Autollenado inteligente) -->
   <div class="modal fade" id="pegarWaModal" tabindex="-1" aria-labelledby="pegarWaModalTitle" aria-hidden="true">
@@ -932,7 +1051,7 @@
   <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
   <!-- Configuración y Lógica TURKA -->
-  <script src="./config.js?v=7"></script>
-  <script src="./app.js?v=7"></script>
+  <script src="./config.js?v=8"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>

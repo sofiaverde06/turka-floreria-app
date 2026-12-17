@@ -49,10 +49,11 @@ Al abrir la app se muestra un selector táctil de usuario + teclado numérico de
 
 ## 🗄️ Hojas de Google Sheets creadas automáticamente por `backend/Code.gs`
 
-- **`Pedidos`:** `id`, `fecha_iso`, `cliente`, `telefono`, `direccion`, `dedicatoria`, `origen`, `arreglos_json`, `extras_json`, `entrega_json`, `total`, `estado`, `foto_referencia_url`, `foto_entrega_url`, `fecha_entrega_real`, `Fecha_Entrega`, `Hora_Entrega`, `Abono`, `Saldo_Pendiente`, `es_reserva`, `estado_pago`, `Tipo_Entrega`, `Receptor`, `Metodo_Pago`, `Lleva_Nota`.
+- **`Pedidos`:** `id`, `fecha_iso`, `cliente`, `telefono`, `direccion`, `dedicatoria`, `origen`, `arreglos_json`, `extras_json`, `entrega_json`, `total`, `estado`, `foto_referencia_url`, `foto_entrega_url`, `fecha_entrega_real`, `Fecha_Entrega`, `Hora_Entrega`, `Abono`, `Saldo_Pendiente`, `es_reserva`, `estado_pago`, `Tipo_Entrega`, `Receptor`, `Metodo_Pago`, `Lleva_Nota`, `Submetodo_Pago`, `Tasa_Dia`, `Total_Bs`.
 - **`Clientes`:** `Telefono`, `Nombre`, `Direccion`, `Total_Pedidos`, `Ultima_Compra`.
 - **`Inventario`:** `ID`, `Nombre`, `Categoria`, `Unidad`, `Stock_Actual`, `Stock_Minimo`, `Costo_Unitario`, `Precio_Venta`, `Ultima_Actualizacion`.
-- **`Catalogo`:** `tipo`, `id`, `nombre`, `precio`, `etiqueta`, `icono`, `activo`.
+- **`Catalogo`:** `tipo`, `id`, `Ref`, `nombre`, `precio`, `etiqueta`, `icono`, `foto_url`, `activo`.
+- **`Configuracion`:** `Clave`, `Valor`, `Ultima_Actualizacion` (almacena `TASA_BDV_BCV`).
 - **`Usuarios`:** `usuario`, `rol`, `etiqueta`, `pin`, `activo`.
 
 ---

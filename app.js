@@ -12,7 +12,7 @@
     "🌸 *PEDIDO TURKA FLOWERS* 🌸",
     "Nombre y apellido:",
     "Teléfono:",
-    "Pedido / Promo:",
+    "Pedido / Código de referencia (ej. TK-01):",
     "¿Deseas agregar algo más? (chocolates, globo, peluche, etc.):",
     "¿Delivery o Pick Up?:",
     "Si es Delivery - Nombre y teléfono de quien recibe:",
@@ -62,6 +62,12 @@
     currentView: "caja",
     tallerFilter: "por_pagar",
     catalogo: structuredCloneFallback(CFG.CATALOGO),
+    tasaBcv: {
+      valor: Number(CFG.DEFAULT_TASA_BCV) || 52.0,
+      updatedAt: "",
+      source: "Manual"
+    },
+    catFormFotoBase64: "",
     pedidos: [],
     clientes: [],
     inventario: [],
@@ -76,7 +82,8 @@
       estadoPago: "pagado_total", // "pagado_total" | "abono" | "por_pagar"
       montoAbono: 0,
       tipoEntrega: "delivery", // "delivery" | "pickup"
-      metodoPago: "Transferencia",
+      metodoPago: "Pago Móvil",
+      subMetodoExterno: "",
       llevaNota: false,
       arreglos: {}, // { id: cantidad }
       extras: new Set(),
@@ -100,12 +107,15 @@
   function init() {
     cacheDom();
     initReservationDateInput();
+    loadLocalCatalog();
+    loadLocalRate();
     loadLocalOrders();
     loadLocalClients();
     loadLocalInventory();
     bindEvents();
     registerServiceWorker();
     updateConnectionBadge();
+    updateRateUi();
     renderPaymentMethods();
     renderCajaCatalogo();
     syncDeliveryModeUi();
@@ -154,6 +164,33 @@
     els.btnCartaVerTaller = document.getElementById("btnCartaVerTaller");
     els.btnCartaImprimir = document.getElementById("btnCartaImprimir");
 
+    // Tasa BDV/BCV y Gestión de Catálogo
+    els.cajaRateValue = document.getElementById("cajaRateValue");
+    els.btnFetchBcvCaja = document.getElementById("btnFetchBcvCaja");
+    els.btnToggleEditRateCaja = document.getElementById("btnToggleEditRateCaja");
+    els.cajaRateEditor = document.getElementById("cajaRateEditor");
+    els.inputRateCaja = document.getElementById("inputRateCaja");
+    els.btnSaveRateCaja = document.getElementById("btnSaveRateCaja");
+    els.cierreRateBadge = document.getElementById("cierreRateBadge");
+    els.cierreRateMeta = document.getElementById("cierreRateMeta");
+    els.inputRateCierre = document.getElementById("inputRateCierre");
+    els.btnSaveRateCierre = document.getElementById("btnSaveRateCierre");
+    els.btnFetchBcvCierre = document.getElementById("btnFetchBcvCierre");
+
+    els.btnGestionarCatalogo = document.getElementById("btnGestionarCatalogo");
+    els.catalogoModalEl = document.getElementById("catalogoModal");
+    els.catFormHeading = document.getElementById("catFormHeading");
+    els.btnCatFormReset = document.getElementById("btnCatFormReset");
+    els.catFormId = document.getElementById("catFormId");
+    els.catFormRef = document.getElementById("catFormRef");
+    els.catFormPrecio = document.getElementById("catFormPrecio");
+    els.catFormNombre = document.getElementById("catFormNombre");
+    els.catFormFotoInput = document.getElementById("catFormFotoInput");
+    els.catFormFotoPreview = document.getElementById("catFormFotoPreview");
+    els.btnCatElegirFoto = document.getElementById("btnCatElegirFoto");
+    els.btnGuardarCatalogoItem = document.getElementById("btnGuardarCatalogoItem");
+    els.catalogoManageList = document.getElementById("catalogoManageList");
+
     // Caja
     els.scheduleBtns = document.querySelectorAll(".schedule-btn");
     els.reservaPanel = document.getElementById("reservaPanel");
@@ -179,6 +216,8 @@
     els.btnCopiarMismoCliente = document.getElementById("btnCopiarMismoCliente");
     els.gridEntregas = document.getElementById("gridEntregas");
     els.gridMetodoPago = document.getElementById("gridMetodoPago");
+    els.subMetodoExternoWrap = document.getElementById("subMetodoExternoWrap");
+    els.gridSubMetodoExterno = document.getElementById("gridSubMetodoExterno");
     els.noteToggleBtns = document.querySelectorAll(".note-toggle-btn");
     els.notaTextoWrap = document.getElementById("notaTextoWrap");
     els.btnAbrirClientes = document.getElementById("btnAbrirClientes");
@@ -201,6 +240,7 @@
     els.inputDedicatoria = document.getElementById("inputDedicatoria");
     els.cajaResumenItems = document.getElementById("cajaResumenItems");
     els.cajaTotalMonto = document.getElementById("cajaTotalMonto");
+    els.cajaTotalBs = document.getElementById("cajaTotalBs");
     els.btnGuardarCopiar = document.getElementById("btnGuardarCopiar");
     els.btnCopiarUltimo = document.getElementById("btnCopiarUltimo");
 
@@ -392,6 +432,33 @@
     });
     els.btnCartaVerTaller.addEventListener("click", handleCartaGoToTaller);
     els.btnCartaImprimir.addEventListener("click", () => window.print());
+
+    // Tasa BDV / BCV (Caja + Cierre)
+    els.btnToggleEditRateCaja.addEventListener("click", () => {
+      els.cajaRateEditor.classList.toggle("d-none");
+      if (!els.cajaRateEditor.classList.contains("d-none")) {
+        els.inputRateCaja.value = String(state.tasaBcv.valor);
+        els.inputRateCaja.focus();
+      }
+    });
+    els.btnSaveRateCaja.addEventListener("click", () => {
+      const val = Number(els.inputRateCaja.value);
+      if (saveRateValue(val, "Manual")) {
+        els.cajaRateEditor.classList.add("d-none");
+      }
+    });
+    els.btnSaveRateCierre.addEventListener("click", () => {
+      saveRateValue(Number(els.inputRateCierre.value), "Manual");
+    });
+    els.btnFetchBcvCaja.addEventListener("click", fetchOfficialBcvRate);
+    els.btnFetchBcvCierre.addEventListener("click", fetchOfficialBcvRate);
+
+    // Gestión de Catálogo (REF, nombre, precio y foto)
+    els.btnGestionarCatalogo.addEventListener("click", openCatalogoModal);
+    els.btnCatFormReset.addEventListener("click", resetCatalogoForm);
+    els.btnCatElegirFoto.addEventListener("click", () => els.catFormFotoInput.click());
+    els.catFormFotoInput.addEventListener("change", handleCatalogoFotoUpload);
+    els.btnGuardarCatalogoItem.addEventListener("click", handleSaveCatalogoItem);
 
     // Producto extra personalizado
     els.btnToggleCustomExtra.addEventListener("click", () => {
@@ -906,9 +973,36 @@
     els.gridMetodoPago.querySelectorAll("[data-pay-method]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.caja.metodoPago = btn.dataset.payMethod;
+        if (state.caja.metodoPago !== "Transferencias Externas") {
+          state.caja.subMetodoExterno = "";
+        }
         renderPaymentMethods();
       });
     });
+
+    const isExternal = state.caja.metodoPago === "Transferencias Externas";
+    if (els.subMetodoExternoWrap && els.gridSubMetodoExterno) {
+      els.subMetodoExternoWrap.classList.toggle("d-none", !isExternal);
+      if (isExternal) {
+        const subs = CFG.SUBMETODOS_EXTERNOS || [];
+        els.gridSubMetodoExterno.innerHTML = subs.map((s) => {
+          const active = state.caja.subMetodoExterno === s.id;
+          return `
+            <button type="button" class="sub-method-btn ${active ? "active" : ""}" data-sub-method="${escapeAttr(s.id)}" aria-pressed="${active}">
+              <i class="bi ${escapeHtml(s.icono || "bi-globe2")}"></i>
+              <span>${escapeHtml(s.label)}</span>
+            </button>
+          `;
+        }).join("");
+
+        els.gridSubMetodoExterno.querySelectorAll("[data-sub-method]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.caja.subMetodoExterno = btn.dataset.subMethod;
+            renderPaymentMethods();
+          });
+        });
+      }
+    }
   }
 
   function handleAddCustomExtra() {
@@ -975,10 +1069,12 @@
       const isActive = qty > 0;
       const fallbackPhoto = makeDemoBouquetSvg(item.nombre, "#16A34A", "#DCFCE7");
       const fotoSrc = item.foto || fallbackPhoto;
+      const refCode = String(item.ref || "").trim().toUpperCase();
       return `
         <div class="promo-card-btn ${isActive ? "active" : ""}" role="button" tabindex="0" data-type="arreglo" data-id="${escapeHtml(item.id)}">
           <div class="promo-card-img-wrap">
             <img src="${escapeAttr(fotoSrc)}" alt="${escapeAttr(item.nombre)}" loading="lazy">
+            ${refCode ? `<span class="promo-ref-badge">${escapeHtml(refCode)}</span>` : ""}
             <span class="promo-card-check"><i class="bi bi-check-lg"></i></span>
           </div>
           <div class="promo-card-body">
@@ -1121,13 +1217,20 @@
 
   function updateCajaLiveSummary() {
     const { itemsArreglos, itemsExtras, entrega, total } = calculateCajaTotals();
-    els.cajaTotalMonto.textContent = formatMoney(total);
+    const tasa = Number(state.tasaBcv.valor) || 0;
+    const totalBs = +(total * tasa).toFixed(2);
+
+    els.cajaTotalMonto.textContent = formatMoneyUsd(total);
+    if (els.cajaTotalBs) {
+      els.cajaTotalBs.textContent = formatBs(totalBs);
+    }
 
     // Actualizar saldo pendiente en vivo si es Reserva con Abono
     if (state.caja.tipoProgramacion === "reserva" && state.caja.estadoPago === "abono") {
       const abono = Math.min(total, Math.max(0, Number(state.caja.montoAbono) || 0));
       const saldo = Math.max(0, +(total - abono).toFixed(2));
-      els.cajaSaldoPendiente.textContent = formatMoney(saldo);
+      const saldoBs = +(saldo * tasa).toFixed(2);
+      els.cajaSaldoPendiente.textContent = `${formatMoney(saldo)} (${formatBs(saldoBs)})`;
     } else if (els.cajaSaldoPendiente) {
       els.cajaSaldoPendiente.textContent = formatMoney(0);
     }
@@ -1210,6 +1313,16 @@
       els.inputDireccion.focus();
       return;
     }
+    if (state.caja.metodoPago === "Transferencias Externas" && !state.caja.subMetodoExterno) {
+      showToast("Selecciona Binance, Zelle o PayPal en Transferencias Externas", "warning");
+      return;
+    }
+
+    const metodoPagoExacto = state.caja.metodoPago === "Transferencias Externas"
+      ? `Transferencias Externas - ${state.caja.subMetodoExterno}`
+      : (state.caja.metodoPago || "Pago Móvil");
+    const tasaDia = Number(state.tasaBcv.valor) || Number(CFG.DEFAULT_TASA_BCV) || 52.0;
+    const totalBs = +(total * tasaDia).toFixed(2);
 
     const esReserva = state.caja.tipoProgramacion === "reserva";
     const todayYmd = getLocalYMD();
@@ -1275,7 +1388,10 @@
       Lleva_Nota: llevaNota && dedicatoria !== "Sin nota",
       Tipo_Entrega: state.caja.tipoEntrega,
       Receptor: receptor,
-      Metodo_Pago: state.caja.metodoPago || "Transferencia",
+      Metodo_Pago: metodoPagoExacto,
+      Submetodo_Pago: state.caja.subMetodoExterno || "",
+      Tasa_Dia: tasaDia,
+      Total_Bs: totalBs,
       origen: state.caja.origen,
       arreglos: arreglosLimpios,
       extras: itemsExtras,
@@ -1354,18 +1470,31 @@
           `📍 *Dirección:* ${order.direccion}`
         ];
 
-    const lineasPago = [
-      `💳 *Método de pago:* ${order.Metodo_Pago || "Transferencia"}`,
-      `💵 *TOTAL DEL PEDIDO: ${formatMoney(order.total)}*`
-    ];
+    const tasa = Number(order.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0;
+    const totalBs = order.Total_Bs !== undefined && Number(order.Total_Bs) > 0
+      ? Number(order.Total_Bs)
+      : +(Number(order.total || 0) * tasa).toFixed(2);
+    const resaltarBs = isBsPaymentMethod(order.Metodo_Pago);
+
+    const lineasPago = [`💳 *Método de pago:* ${order.Metodo_Pago || "Pago Móvil"}`];
+    if (resaltarBs) {
+      lineasPago.push(`💵 *TOTAL A PAGAR EN BOLÍVARES: ${formatBs(totalBs)}*`);
+      lineasPago.push(`_(Ref: ${formatMoneyUsd(order.total)} • Tasa BDV/BCV: ${formatRateNum(tasa)} Bs/$)_`);
+    } else {
+      lineasPago.push(`💵 *TOTAL A PAGAR: ${formatMoneyUsd(order.total)}*`);
+      lineasPago.push(`_(Ref: ${formatBs(totalBs)} • Tasa BDV/BCV: ${formatRateNum(tasa)} Bs/$)_`);
+    }
+
     if (order.es_reserva) {
       if ((Number(order.Saldo_Pendiente) || 0) <= 0) {
         lineasPago.push(`✅ *Estado de pago:* PAGADO TOTAL`);
       } else if ((Number(order.Abono) || 0) > 0) {
+        const saldoBs = +(Number(order.Saldo_Pendiente) * tasa).toFixed(2);
         lineasPago.push(`✅ *Monto abonado:* ${formatMoney(order.Abono)}`);
-        lineasPago.push(`⚠️ *Saldo pendiente:* ${formatMoney(order.Saldo_Pendiente)}`);
+        lineasPago.push(`⚠️ *Saldo pendiente:* ${resaltarBs ? `${formatBs(saldoBs)} (${formatMoney(order.Saldo_Pendiente)})` : `${formatMoney(order.Saldo_Pendiente)} (${formatBs(saldoBs)})`}`);
       } else {
-        lineasPago.push(`⚠️ *Saldo pendiente por pagar:* ${formatMoney(order.Saldo_Pendiente)}`);
+        const saldoBs = +(Number(order.Saldo_Pendiente) * tasa).toFixed(2);
+        lineasPago.push(`⚠️ *Saldo pendiente por pagar:* ${resaltarBs ? `${formatBs(saldoBs)} (${formatMoney(order.Saldo_Pendiente)})` : `${formatMoney(order.Saldo_Pendiente)} (${formatBs(saldoBs)})`}`);
       }
     }
 
@@ -1403,7 +1532,8 @@
     state.caja.estadoPago = "pagado_total";
     state.caja.montoAbono = 0;
     state.caja.tipoEntrega = "delivery";
-    state.caja.metodoPago = "Transferencia";
+    state.caja.metodoPago = "Pago Móvil";
+    state.caja.subMetodoExterno = "";
     state.caja.llevaNota = false;
     state.caja.arreglos = {};
     state.caja.extras.clear();
@@ -1536,7 +1666,7 @@
       if (clean.includes("telefono") || clean.includes("celular") || clean.includes("whatsapp") || clean.includes("numero")) {
         return "telefono";
       }
-      if (clean.includes("pedido") || clean.includes("promo") || clean.includes("arreglo") || clean.includes("ramo")) {
+      if (clean.includes("pedido") || clean.includes("codigo") || clean.includes("referencia") && !clean.includes("direccion") || clean.includes("promo") || clean.includes("arreglo") || clean.includes("ramo") || clean === "ref") {
         return "pedido";
       }
       if (clean.includes("agregar") || clean.includes("algo mas") || clean.includes("extra") || clean.includes("adicional")) {
@@ -1713,13 +1843,25 @@
       els.frequentClientBanner.classList.remove("d-none");
     }
 
-    // 2. Pedido / Promo -> coincidencia con tarjetas visuales
+    // 2. Pedido / Promo -> primero coincidencia exacta por código REF (ej. TK-01, PROMO-1), luego por nombre
     if (parsed.pedido && !isNegativeAnswer(parsed.pedido)) {
       const pNorm = normalizeSearchText(parsed.pedido);
+      const pCompact = pNorm.replace(/[^a-z0-9]/g, "");
       const qtyMatch = pNorm.match(/^(\d+)\s*(?:x\s*)?/);
       const qty = qtyMatch ? Math.max(1, Math.min(20, Number(qtyMatch[1]))) : 1;
 
-      let matchedPromo = state.catalogo.arreglos.find((a) => pNorm.includes(normalizeSearchText(a.nombre)));
+      // 2a. Búsqueda exacta por código REF (con o sin guión/espacios)
+      let matchedPromo = state.catalogo.arreglos.find((a) => {
+        const refNorm = normalizeSearchText(a.ref || "").trim();
+        if (!refNorm) return false;
+        const refCompact = refNorm.replace(/[^a-z0-9]/g, "");
+        return pNorm.includes(refNorm) || (refCompact.length >= 3 && pCompact.includes(refCompact));
+      });
+
+      // 2b. Si no coincidió por REF, buscar por nombre o palabras clave
+      if (!matchedPromo) {
+        matchedPromo = state.catalogo.arreglos.find((a) => pNorm.includes(normalizeSearchText(a.nombre)));
+      }
       if (!matchedPromo) {
         if (pNorm.includes("girasol")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "caja_girasoles");
         else if (pNorm.includes("rosa")) matchedPromo = state.catalogo.arreglos.find((a) => a.id === "ramo_12_rosas");
@@ -1839,13 +1981,32 @@
       }
     }
 
-    // 6. Método de pago
+    // 6. Método de pago (4 opciones exactas + sub-selector externo Binance / Zelle / PayPal)
     if (parsed.metodoPago) {
       const pmNorm = normalizeSearchText(parsed.metodoPago);
-      if (pmNorm.includes("movil") || pmNorm.includes("zelle")) state.caja.metodoPago = "Pago Móvil / Zelle";
-      else if (pmNorm.includes("efectivo") || pmNorm.includes("cash")) state.caja.metodoPago = "Efectivo";
-      else if (pmNorm.includes("punto") || pmNorm.includes("tarjeta") || pmNorm.includes("credito") || pmNorm.includes("debito")) state.caja.metodoPago = "Punto / Tarjeta";
-      else if (pmNorm.includes("transfer") || pmNorm.includes("banco")) state.caja.metodoPago = "Transferencia";
+      if (pmNorm.includes("binance")) {
+        state.caja.metodoPago = "Transferencias Externas";
+        state.caja.subMetodoExterno = "Binance";
+      } else if (pmNorm.includes("zelle")) {
+        state.caja.metodoPago = "Transferencias Externas";
+        state.caja.subMetodoExterno = "Zelle";
+      } else if (pmNorm.includes("paypal")) {
+        state.caja.metodoPago = "Transferencias Externas";
+        state.caja.subMetodoExterno = "PayPal";
+      } else if (pmNorm.includes("externa")) {
+        state.caja.metodoPago = "Transferencias Externas";
+        state.caja.subMetodoExterno = "";
+        warnings.push("Selecciona Binance, Zelle o PayPal en Transferencias Externas.");
+      } else if (pmNorm.includes("movil")) {
+        state.caja.metodoPago = "Pago Móvil";
+        state.caja.subMetodoExterno = "";
+      } else if (pmNorm.includes("efectivo") || pmNorm.includes("cash") || pmNorm.includes("divisa")) {
+        state.caja.metodoPago = "Efectivo";
+        state.caja.subMetodoExterno = "";
+      } else if (pmNorm.includes("transfer") || pmNorm.includes("banco")) {
+        state.caja.metodoPago = "Transferencia Bancaria";
+        state.caja.subMetodoExterno = "";
+      }
       filledCount += 1;
     }
 
@@ -1919,6 +2080,22 @@
            <i class="bi bi-slash-circle"></i> Sin nota dedicatoria
          </div>`;
 
+    const tasa = Number(order.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0;
+    const totalBs = order.Total_Bs !== undefined && Number(order.Total_Bs) > 0
+      ? Number(order.Total_Bs)
+      : +(Number(order.total || 0) * tasa).toFixed(2);
+    const resaltarBs = isBsPaymentMethod(order.Metodo_Pago);
+
+    const currencyHighlightHtml = resaltarBs
+      ? `<div class="carta-currency-highlight">
+           <div class="carta-currency-primary">${escapeHtml(formatBs(totalBs))}</div>
+           <div class="carta-currency-secondary">Ref: ${escapeHtml(formatMoneyUsd(order.total))} • Tasa BDV/BCV: ${escapeHtml(formatRateNum(tasa))} Bs/$</div>
+         </div>`
+      : `<div class="carta-currency-highlight usd-focus">
+           <div class="carta-currency-primary">${escapeHtml(formatMoneyUsd(order.total))}</div>
+           <div class="carta-currency-secondary">Ref: ${escapeHtml(formatBs(totalBs))} • Tasa BDV/BCV: ${escapeHtml(formatRateNum(tasa))} Bs/$</div>
+         </div>`;
+
     els.printableOrderCard.innerHTML = `
       <div class="carta-header">
         <div class="carta-brand">
@@ -1959,16 +2136,13 @@
           <span class="carta-row-label">Entrega</span>
           <span class="carta-row-val">${escapeHtml(entregaTexto)}</span>
         </div>
-        <div class="carta-row">
-          <span class="carta-row-label">Pago</span>
-          <span class="carta-row-val">${escapeHtml(order.Metodo_Pago || "Transferencia")} • ${escapeHtml(pagoEstadoTexto)}</span>
-        </div>
         <div class="carta-row border-0 pb-0">
-          <span class="carta-row-label">Total</span>
-          <span class="carta-row-val text-success fs-5">${formatMoney(order.total)}</span>
+          <span class="carta-row-label">Pago</span>
+          <span class="carta-row-val">${escapeHtml(order.Metodo_Pago || "Pago Móvil")} • ${escapeHtml(pagoEstadoTexto)}</span>
         </div>
       </div>
 
+      ${currencyHighlightHtml}
       ${notaBlockHtml}
     `;
 
@@ -1989,6 +2163,306 @@
       syncSemaphoreActiveUi();
     }
     switchView("taller");
+  }
+
+  /* ==========================================================================
+     TASA BDV / BCV (USD -> Bs) Y GESTIÓN DEL CATÁLOGO CON CÓDIGOS REF
+     ========================================================================== */
+  function isBsPaymentMethod(metodoPago) {
+    const norm = normalizeSearchText(metodoPago || "");
+    return norm.includes("pago movil") || norm.includes("transferencia bancaria");
+  }
+
+  function loadLocalRate() {
+    try {
+      const raw = localStorage.getItem(CFG.RATE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Number(parsed.valor) > 0) {
+          state.tasaBcv = {
+            valor: Number(parsed.valor),
+            updatedAt: parsed.updatedAt || "",
+            source: parsed.source || "Manual"
+          };
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Error leyendo tasa BCV local:", err);
+    }
+    state.tasaBcv = {
+      valor: Number(CFG.DEFAULT_TASA_BCV) || 52.0,
+      updatedAt: "",
+      source: "Referencia"
+    };
+  }
+
+  function saveRateValue(numVal, source) {
+    const clean = Number(numVal);
+    if (!Number.isFinite(clean) || clean <= 0) {
+      showToast("Ingresa una tasa válida mayor a 0 (ej: 52.45)", "warning");
+      return false;
+    }
+
+    state.tasaBcv = {
+      valor: +clean.toFixed(2),
+      updatedAt: new Date().toISOString(),
+      source: source || "Manual"
+    };
+    try {
+      localStorage.setItem(CFG.RATE_STORAGE_KEY, JSON.stringify(state.tasaBcv));
+    } catch (err) {
+      console.warn("No se pudo guardar tasa local:", err);
+    }
+
+    updateRateUi();
+    updateCajaLiveSummary();
+    showToast(`Tasa actualizada: ${formatRateNum(state.tasaBcv.valor)} Bs/$ (${state.tasaBcv.source})`, "success");
+
+    if (!IS_DEMO && navigator.onLine) {
+      fetch(CFG.API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "guardar_configuracion",
+          clave: "TASA_BDV_BCV",
+          valor: state.tasaBcv.valor
+        })
+      }).catch(() => {});
+    }
+    return true;
+  }
+
+  function updateRateUi() {
+    const rateLabel = `${formatRateNum(state.tasaBcv.valor)} Bs/$`;
+    if (els.cajaRateValue) els.cajaRateValue.textContent = rateLabel;
+    if (els.cierreRateBadge) els.cierreRateBadge.textContent = rateLabel;
+    if (els.inputRateCierre) els.inputRateCierre.value = String(state.tasaBcv.valor);
+    if (els.cierreRateMeta) {
+      els.cierreRateMeta.textContent = state.tasaBcv.updatedAt
+        ? `Actualizada (${state.tasaBcv.source}): ${formatDateTime(state.tasaBcv.updatedAt)}`
+        : "Conversión automática USD → Bs (editable en 1 toque)";
+    }
+  }
+
+  async function fetchOfficialBcvRate() {
+    if (!navigator.onLine) {
+      showToast("Sin conexión. Edita la tasa manualmente en 1 toque.", "warning");
+      return;
+    }
+    const url = CFG.BCV_API_URL || "https://ve.dolarapi.com/v1/dolares/oficial";
+    try {
+      showToast("Consultando tasa oficial BCV…", "info");
+      const res = await fetch(url, { method: "GET" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const rate = Number(data && (data.promedio || data.venta || data.compra || data.price));
+      if (Number.isFinite(rate) && rate > 0) {
+        saveRateValue(rate, "BCV");
+      } else {
+        showToast("Respuesta BCV no disponible. Edita la tasa manualmente.", "warning");
+      }
+    } catch (_) {
+      showToast("No se pudo leer BCV automáticamente. Edita la tasa manualmente.", "warning");
+    }
+  }
+
+  function loadLocalCatalog() {
+    try {
+      const raw = localStorage.getItem(CFG.CATALOG_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.arreglos) && parsed.arreglos.length > 0) {
+          // Asegurar que cada arreglo tenga código Ref si viene de una versión anterior
+          const defaultsById = new Map((CFG.CATALOGO.arreglos || []).map((a) => [a.id, a]));
+          parsed.arreglos = parsed.arreglos.map((a, idx) => {
+            const def = defaultsById.get(a.id);
+            return {
+              ...a,
+              ref: a.ref || (def && def.ref) || `TK-0${idx + 1}`,
+              foto: a.foto || (def && def.foto) || ""
+            };
+          });
+          state.catalogo.arreglos = parsed.arreglos;
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Error leyendo catálogo local:", err);
+    }
+  }
+
+  function saveLocalCatalog() {
+    try {
+      localStorage.setItem(CFG.CATALOG_STORAGE_KEY, JSON.stringify({ arreglos: state.catalogo.arreglos }));
+    } catch (err) {
+      console.warn("Error guardando catálogo local:", err);
+    }
+  }
+
+  function openCatalogoModal() {
+    if (!isAdmin()) return;
+    resetCatalogoForm();
+    renderCatalogoManageList();
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.catalogoModalEl).show();
+    }
+  }
+
+  function resetCatalogoForm() {
+    state.catFormFotoBase64 = "";
+    els.catFormHeading.textContent = "Nuevo ramo / promo";
+    els.btnCatFormReset.classList.add("d-none");
+    els.catFormId.value = "";
+    els.catFormRef.value = "";
+    els.catFormPrecio.value = "";
+    els.catFormNombre.value = "";
+    els.catFormFotoInput.value = "";
+    els.catFormFotoPreview.src = "";
+    els.catFormFotoPreview.classList.add("d-none");
+  }
+
+  async function handleCatalogoFotoUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToBase64(file, 800, 0.74);
+      state.catFormFotoBase64 = compressed.dataUrl;
+      els.catFormFotoPreview.src = compressed.dataUrl;
+      els.catFormFotoPreview.classList.remove("d-none");
+      showToast(`Foto de catálogo comprimida (${compressed.sizeKb} KB)`, "success");
+    } catch (_) {
+      showToast("No se pudo procesar la foto seleccionada", "danger");
+    }
+  }
+
+  async function handleSaveCatalogoItem() {
+    if (!isAdmin()) return;
+    const ref = els.catFormRef.value.trim().toUpperCase();
+    const nombre = els.catFormNombre.value.trim();
+    const precio = Math.max(0, Number(els.catFormPrecio.value) || 0);
+
+    if (!ref) {
+      showToast("Escribe un código REF (ej: TK-04 o PROMO-2)", "warning");
+      els.catFormRef.focus();
+      return;
+    }
+    if (!nombre) {
+      showToast("Escribe el nombre del ramo o promo", "warning");
+      els.catFormNombre.focus();
+      return;
+    }
+
+    const existingId = els.catFormId.value.trim();
+    const id = existingId || `ramo_${Date.now().toString().slice(-5)}`;
+    const prev = state.catalogo.arreglos.find((a) => a.id === id);
+
+    const item = {
+      id,
+      ref,
+      nombre,
+      precio,
+      icono: (prev && prev.icono) || "bi-flower1",
+      foto: state.catFormFotoBase64 || (prev && prev.foto) || makeDemoBouquetSvg(nombre, "#EC4899", "#FCE7F3")
+    };
+
+    const idx = state.catalogo.arreglos.findIndex((a) => a.id === id);
+    if (idx >= 0) {
+      state.catalogo.arreglos[idx] = item;
+    } else {
+      state.catalogo.arreglos.push(item);
+    }
+
+    saveLocalCatalog();
+    renderCajaCatalogo();
+    updateCajaLiveSummary();
+    resetCatalogoForm();
+    renderCatalogoManageList();
+    showToast(existingId ? `Catálogo actualizado (${ref})` : `"${nombre}" (${ref}) agregado al catálogo`, "success");
+
+    if (!IS_DEMO && navigator.onLine) {
+      fetch(CFG.API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "guardar_catalogo", item: { ...item, tipo: "arreglo" } })
+      }).catch(() => {});
+    }
+  }
+
+  function renderCatalogoManageList() {
+    if (!els.catalogoManageList) return;
+    els.catalogoManageList.innerHTML = state.catalogo.arreglos.map((a) => `
+      <article class="cat-manage-card">
+        <img class="cat-manage-thumb" src="${escapeAttr(a.foto || makeDemoBouquetSvg(a.nombre, "#16A34A", "#DCFCE7"))}" alt="${escapeAttr(a.nombre)}">
+        <div class="flex-grow-1">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge text-bg-dark">${escapeHtml(a.ref || "SIN REF")}</span>
+            <strong class="text-success">${formatMoney(a.precio)}</strong>
+          </div>
+          <div class="fw-bold small">${escapeHtml(a.nombre)}</div>
+        </div>
+        <div class="inv-edit-actions">
+          <button type="button" class="btn-inv-icon" data-cat-edit="${escapeAttr(a.id)}" aria-label="Editar ${escapeAttr(a.nombre)}">
+            <i class="bi bi-pencil-fill"></i>
+          </button>
+          <button type="button" class="btn-inv-icon delete" data-cat-delete="${escapeAttr(a.id)}" aria-label="Eliminar ${escapeAttr(a.nombre)}">
+            <i class="bi bi-trash3-fill"></i>
+          </button>
+        </div>
+      </article>
+    `).join("");
+
+    els.catalogoManageList.querySelectorAll("[data-cat-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = state.catalogo.arreglos.find((a) => a.id === btn.dataset.catEdit);
+        if (!found) return;
+        els.catFormHeading.textContent = `Editando ${found.ref || found.nombre}`;
+        els.btnCatFormReset.classList.remove("d-none");
+        els.catFormId.value = found.id;
+        els.catFormRef.value = found.ref || "";
+        els.catFormNombre.value = found.nombre || "";
+        els.catFormPrecio.value = String(found.precio || 0);
+        state.catFormFotoBase64 = "";
+        if (found.foto) {
+          els.catFormFotoPreview.src = found.foto;
+          els.catFormFotoPreview.classList.remove("d-none");
+        } else {
+          els.catFormFotoPreview.classList.add("d-none");
+        }
+        els.catFormRef.focus();
+      });
+    });
+
+    els.catalogoManageList.querySelectorAll("[data-cat-delete]").forEach((btn) => {
+      btn.addEventListener("click", () => deleteCatalogoItem(btn.dataset.catDelete));
+    });
+  }
+
+  function deleteCatalogoItem(id) {
+    if (!isAdmin()) return;
+    if (state.catalogo.arreglos.length <= 1) {
+      showToast("Debe quedar al menos 1 producto en el catálogo", "warning");
+      return;
+    }
+    const found = state.catalogo.arreglos.find((a) => a.id === id);
+    if (!found) return;
+    if (!window.confirm(`¿Eliminar "${found.nombre}" (${found.ref || ""}) del catálogo?`)) return;
+
+    state.catalogo.arreglos = state.catalogo.arreglos.filter((a) => a.id !== id);
+    delete state.caja.arreglos[id];
+    saveLocalCatalog();
+    renderCajaCatalogo();
+    updateCajaLiveSummary();
+    renderCatalogoManageList();
+    showToast(`"${found.nombre}" eliminado del catálogo`, "info");
+
+    if (!IS_DEMO && navigator.onLine) {
+      fetch(CFG.API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "eliminar_catalogo", id })
+      }).catch(() => {});
+    }
   }
 
   /* ==========================================================================
@@ -3271,8 +3745,28 @@
           renderCajaCatalogo();
         }
         if (data.catalogo && Array.isArray(data.catalogo.arreglos) && data.catalogo.arreglos.length > 0) {
+          const defaultsById = new Map((CFG.CATALOGO.arreglos || []).map((a) => [a.id, a]));
+          data.catalogo.arreglos = data.catalogo.arreglos.map((a) => {
+            const def = defaultsById.get(a.id);
+            return {
+              ...a,
+              ref: a.ref || (def && def.ref) || "",
+              foto: a.foto || (def && def.foto) || ""
+            };
+          });
           state.catalogo = data.catalogo;
+          saveLocalCatalog();
           renderCajaCatalogo();
+          updateCajaLiveSummary();
+        }
+        if (data.configuracion && Number(data.configuracion.TASA_BDV_BCV) > 0) {
+          state.tasaBcv = {
+            valor: Number(data.configuracion.TASA_BDV_BCV),
+            updatedAt: data.configuracion.TASA_BDV_BCV_UPDATED || new Date().toISOString(),
+            source: "Sheets"
+          };
+          localStorage.setItem(CFG.RATE_STORAGE_KEY, JSON.stringify(state.tasaBcv));
+          updateRateUi();
           updateCajaLiveSummary();
         }
         localStorage.setItem(CFG.LAST_SYNC_KEY, new Date().toISOString());
@@ -3419,6 +3913,21 @@
   function formatMoney(value) {
     const num = Number(value) || 0;
     return `${CFG.CURRENCY}${Number.isInteger(num) ? num : num.toFixed(2)}`;
+  }
+
+  function formatMoneyUsd(value) {
+    const num = Number(value) || 0;
+    return `${CFG.CURRENCY}${num.toFixed(2)}`;
+  }
+
+  function formatRateNum(value) {
+    const num = Number(value) || 0;
+    const [intPart, decPart] = num.toFixed(2).split(".");
+    return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${decPart}`;
+  }
+
+  function formatBs(value) {
+    return `Bs. ${formatRateNum(value)}`;
   }
 
   function formatTime(iso) {

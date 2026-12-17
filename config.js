@@ -47,8 +47,14 @@
     LOCAL_STORAGE_KEY: "turka_floreria_pedidos_v1",
     CLIENTS_STORAGE_KEY: "turka_floreria_clientes_v1",
     INVENTORY_STORAGE_KEY: "turka_floreria_inventario_v1",
+    CATALOG_STORAGE_KEY: "turka_floreria_catalogo_v1",
+    RATE_STORAGE_KEY: "turka_floreria_tasa_bcv_v1",
     LAST_SYNC_KEY: "turka_floreria_last_sync_v1",
     SESSION_STORAGE_KEY: "turka_floreria_session_v1",
+
+    // Tasa de referencia inicial (BDV / BCV) en Bs por 1 USD (editable en 1 toque)
+    DEFAULT_TASA_BCV: 52.0,
+    BCV_API_URL: "https://ve.dolarapi.com/v1/dolares/oficial",
 
     // Usuarios y roles (también validados en la hoja "Usuarios" de Google Sheets si API_URL está activa)
     USUARIOS: [
@@ -87,12 +93,18 @@
       }
     ],
 
-    // Métodos de pago disponibles en Caja Rápida
+    // Métodos de pago exactos en Caja Rápida
     METODOS_PAGO: [
-      { id: "Transferencia", label: "Transferencia", icono: "bi-bank" },
-      { id: "Pago Móvil / Zelle", label: "Pago Móvil / Zelle", icono: "bi-phone-flip" },
-      { id: "Efectivo", label: "Efectivo", icono: "bi-cash-coin" },
-      { id: "Punto / Tarjeta", label: "Punto / Tarjeta", icono: "bi-credit-card-2-front-fill" }
+      { id: "Efectivo", label: "Efectivo", icono: "bi-cash-coin", esBs: false },
+      { id: "Pago Móvil", label: "Pago Móvil", icono: "bi-phone-flip", esBs: true },
+      { id: "Transferencia Bancaria", label: "Transferencia Bancaria", icono: "bi-bank", esBs: true },
+      { id: "Transferencias Externas", label: "Transferencias Externas", icono: "bi-globe2", esBs: false, tieneSubmetodos: true }
+    ],
+
+    SUBMETODOS_EXTERNOS: [
+      { id: "Binance", label: "Binance", icono: "bi-currency-bitcoin" },
+      { id: "Zelle", label: "Zelle", icono: "bi-lightning-charge-fill" },
+      { id: "PayPal", label: "PayPal", icono: "bi-paypal" }
     ],
 
     // Plantilla de datos bancarios para el resumen copiado a WhatsApp
@@ -104,36 +116,40 @@
       "• Envíame el comprobante por aquí para pasar tu pedido a taller 💐"
     ].join("\n"),
 
-    // Catálogo táctil con tarjetas visuales con foto (Caja Rápida)
+    // Catálogo táctil con tarjetas visuales con foto y código REF (Caja Rápida)
     CATALOGO: {
       arreglos: [
         {
           id: "promo_estado",
+          ref: "PROMO-1",
           nombre: "Promo Estado",
           precio: 15,
           icono: "bi-stars",
-          foto: buildPromoThumb("Promo Estado", "PROMO HOY", "#FDF2F8", "#FCE7F3", "#EC4899", "#FBCFE8")
+          foto: buildPromoThumb("Promo Estado", "PROMO-1", "#FDF2F8", "#FCE7F3", "#EC4899", "#FBCFE8")
         },
         {
           id: "ramo_12_rosas",
+          ref: "TK-01",
           nombre: "Ramo 12 Rosas",
           precio: 35,
           icono: "bi-flower1",
-          foto: buildPromoThumb("Ramo 12 Rosas", "CLÁSICO", "#FFF1F2", "#FFE4E6", "#E11D48", "#FDA4AF")
+          foto: buildPromoThumb("Ramo 12 Rosas", "TK-01", "#FFF1F2", "#FFE4E6", "#E11D48", "#FDA4AF")
         },
         {
           id: "caja_girasoles",
+          ref: "TK-02",
           nombre: "Caja Girasoles",
           precio: 42,
           icono: "bi-sun-fill",
-          foto: buildPromoThumb("Caja Girasoles", "MÁS PEDIDO", "#FFFBEB", "#FEF3C7", "#F59E0B", "#FDE68A")
+          foto: buildPromoThumb("Caja Girasoles", "TK-02", "#FFFBEB", "#FEF3C7", "#F59E0B", "#FDE68A")
         },
         {
           id: "arreglo_especial",
+          ref: "TK-03",
           nombre: "Arreglo Especial",
           precio: 55,
           icono: "bi-gem",
-          foto: buildPromoThumb("Arreglo Especial", "PREMIUM", "#FAF5FF", "#F3E8FF", "#9333EA", "#DDD6FE")
+          foto: buildPromoThumb("Arreglo Especial", "TK-03", "#FAF5FF", "#F3E8FF", "#9333EA", "#DDD6FE")
         }
       ],
       extras: [

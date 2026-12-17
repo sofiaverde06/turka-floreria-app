@@ -19,6 +19,7 @@ const SHEET_CATALOGO = "Catalogo";
 const SHEET_USUARIOS = "Usuarios";
 const SHEET_CLIENTES = "Clientes";
 const SHEET_INVENTARIO = "Inventario";
+const SHEET_CONFIG = "Configuracion";
 const DRIVE_FOLDER_NAME = "TURKA_Pedidos_Fotos";
 
 const HEADERS_PEDIDOS = [
@@ -46,10 +47,13 @@ const HEADERS_PEDIDOS = [
   "Tipo_Entrega",
   "Receptor",
   "Metodo_Pago",
-  "Lleva_Nota"
+  "Lleva_Nota",
+  "Submetodo_Pago",
+  "Tasa_Dia",
+  "Total_Bs"
 ];
 
-const HEADERS_CATALOGO = ["tipo", "id", "nombre", "precio", "etiqueta", "icono", "activo"];
+const HEADERS_CATALOGO = ["tipo", "id", "Ref", "nombre", "precio", "etiqueta", "icono", "foto_url", "activo"];
 const HEADERS_USUARIOS = ["usuario", "rol", "etiqueta", "pin", "activo"];
 const HEADERS_CLIENTES = ["Telefono", "Nombre", "Direccion", "Total_Pedidos", "Ultima_Compra"];
 const HEADERS_INVENTARIO = [
@@ -63,6 +67,7 @@ const HEADERS_INVENTARIO = [
   "Precio_Venta",
   "Ultima_Actualizacion"
 ];
+const HEADERS_CONFIG = ["Clave", "Valor", "Ultima_Actualizacion"];
 
 /**
  * GET: Devuelve los pedidos, catálogo y clientes desde Google Sheets.
@@ -89,6 +94,9 @@ function doGet(e) {
     }
     if (action === "todo" || action === "inventario") {
       response.inventario = getInventario_();
+    }
+    if (action === "todo" || action === "configuracion") {
+      response.configuracion = getConfiguracion_();
     }
     if (action === "usuarios") {
       response.usuarios = getUsuariosPublicos_();
@@ -151,6 +159,21 @@ function doPost(e) {
     if (action === "eliminar_inventario") {
       const deleted = eliminarInventarioItem_(body.id || body.ID);
       return jsonResponse_({ ok: deleted, id: body.id || body.ID });
+    }
+
+    if (action === "guardar_catalogo") {
+      const result = upsertCatalogoItem_(body.item || body);
+      return jsonResponse_({ ok: true, item: result });
+    }
+
+    if (action === "eliminar_catalogo") {
+      const deleted = eliminarCatalogoItem_(body.id);
+      return jsonResponse_({ ok: deleted, id: body.id });
+    }
+
+    if (action === "guardar_configuracion") {
+      const saved = setConfigValor_(body.clave || "TASA_BDV_BCV", body.valor);
+      return jsonResponse_({ ok: true, configuracion: saved });
     }
 
     throw new Error("Acción no reconocida: " + action);
@@ -275,8 +298,11 @@ function getPedidos_() {
       estado_pago: String(row[20] || (saldo === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
       Tipo_Entrega: String(row[21] || "delivery"),
       Receptor: String(row[22] || ""),
-      Metodo_Pago: String(row[23] || "Transferencia"),
+      Metodo_Pago: String(row[23] || "Pago Móvil"),
       Lleva_Nota: String(row[24] || "").toUpperCase() === "SI" || row[24] === true,
+      Submetodo_Pago: String(row[25] || ""),
+      Tasa_Dia: Number(row[26]) || 0,
+      Total_Bs: Number(row[27]) || 0,
       sincronizado: true
     });
   }
@@ -344,8 +370,11 @@ function crearPedido_(pedido) {
     String(pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
     String(pedido.Tipo_Entrega || pedido.tipo_entrega || "delivery"),
     String(pedido.Receptor || pedido.receptor || ""),
-    String(pedido.Metodo_Pago || pedido.metodo_pago || "Transferencia"),
-    (pedido.Lleva_Nota || pedido.lleva_nota) ? "SI" : "NO"
+    String(pedido.Metodo_Pago || pedido.metodo_pago || "Pago Móvil"),
+    (pedido.Lleva_Nota || pedido.lleva_nota) ? "SI" : "NO",
+    String(pedido.Submetodo_Pago || pedido.submetodo_pago || ""),
+    Number(pedido.Tasa_Dia || 0) || 0,
+    Number(pedido.Total_Bs || 0) || 0
   ];
 
   sheet.appendRow(row);
@@ -619,7 +648,45 @@ function eliminarInventarioItem_(id) {
 }
 
 /* ============================================================================
-   LÓGICA DE CATÁLOGO
+   LÓGICA DE CONFIGURACIÓN (TASA BDV / BCV)
+   ============================================================================ */
+
+function getConfiguracion_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CONFIG);
+  if (!sheet) return { TASA_BDV_BCV: 52.0 };
+
+  const values = sheet.getDataRange().getValues();
+  const cfg = {};
+  for (let i = 1; i < values.length; i++) {
+    const key = String(values[i][0] || "").trim();
+    if (!key) continue;
+    cfg[key] = values[i][1];
+    cfg[key + "_UPDATED"] = String(values[i][2] || "");
+  }
+  return cfg;
+}
+
+function setConfigValor_(clave, valor) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CONFIG);
+  const key = String(clave || "TASA_BDV_BCV").trim();
+  const nowIso = new Date().toISOString();
+
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || "").trim() === key) {
+      sheet.getRange(i + 1, 2, 1, 2).setValues([[valor, nowIso]]);
+      return { Clave: key, Valor: valor, Ultima_Actualizacion: nowIso };
+    }
+  }
+
+  sheet.appendRow([key, valor, nowIso]);
+  return { Clave: key, Valor: valor, Ultima_Actualizacion: nowIso };
+}
+
+/* ============================================================================
+   LÓGICA DE CATÁLOGO (CON CÓDIGO REF Y FOTO)
    ============================================================================ */
 
 function getCatalogo_() {
@@ -633,19 +700,38 @@ function getCatalogo_() {
     entregas: []
   };
 
+  if (values.length <= 1) return catalogo;
+
+  // Compatibilidad automática con hojas antiguas (sin columna Ref) y nuevas (con Ref y foto_url)
+  const headerRow = values[0].map(function (h) { return String(h || "").trim().toLowerCase(); });
+  const hasRefCol = headerRow.indexOf("ref") !== -1;
+
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
     const tipo = String(row[0] || "").trim().toLowerCase();
-    const activo = String(row[6] !== undefined ? row[6] : "SI").toUpperCase();
+    const activoCol = hasRefCol ? row[8] : row[6];
+    const activo = String(activoCol !== undefined ? activoCol : "SI").toUpperCase();
     if (!tipo || activo === "NO" || activo === "FALSE") continue;
 
-    const item = {
-      id: String(row[1] || ""),
-      nombre: String(row[2] || ""),
-      precio: Number(row[3]) || 0,
-      etiqueta: String(row[4] || ""),
-      icono: String(row[5] || "")
-    };
+    const item = hasRefCol
+      ? {
+          id: String(row[1] || ""),
+          ref: String(row[2] || "").trim().toUpperCase(),
+          nombre: String(row[3] || ""),
+          precio: Number(row[4]) || 0,
+          etiqueta: String(row[5] || ""),
+          icono: String(row[6] || ""),
+          foto: String(row[7] || "")
+        }
+      : {
+          id: String(row[1] || ""),
+          ref: "",
+          nombre: String(row[2] || ""),
+          precio: Number(row[3]) || 0,
+          etiqueta: String(row[4] || ""),
+          icono: String(row[5] || ""),
+          foto: ""
+        };
 
     if (tipo === "arreglo") catalogo.arreglos.push(item);
     if (tipo === "extra") catalogo.extras.push(item);
@@ -653,6 +739,71 @@ function getCatalogo_() {
   }
 
   return catalogo;
+}
+
+function upsertCatalogoItem_(item) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CATALOGO);
+
+  const id = String(item.id || ("ramo_" + Date.now().toString().slice(-5))).trim();
+  const ref = String(item.ref || item.Ref || "").trim().toUpperCase();
+  const nombre = String(item.nombre || "").trim();
+  if (!nombre) throw new Error("Falta el nombre del ramo o promo.");
+
+  let fotoUrl = String(item.foto || "");
+  if (fotoUrl && fotoUrl.indexOf("data:image") === 0 && fotoUrl.indexOf("data:image/svg") !== 0) {
+    fotoUrl = saveBase64ImageToDrive_(fotoUrl, "CAT_" + (ref || id));
+  }
+
+  const rowValues = [
+    String(item.tipo || "arreglo"),
+    id,
+    ref,
+    nombre,
+    Number(item.precio) || 0,
+    String(item.etiqueta || ""),
+    String(item.icono || "bi-flower1"),
+    fotoUrl,
+    "SI"
+  ];
+
+  const values = sheet.getDataRange().getValues();
+  let foundRow = -1;
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][1] || "").trim() === id) {
+      foundRow = i + 1;
+      break;
+    }
+  }
+
+  if (foundRow > 0) {
+    sheet.getRange(foundRow, 1, 1, HEADERS_CATALOGO.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  return {
+    id: id,
+    ref: ref,
+    nombre: nombre,
+    precio: Number(item.precio) || 0,
+    foto: fotoUrl
+  };
+}
+
+function eliminarCatalogoItem_(id) {
+  const target = String(id || "").trim();
+  if (!target) return false;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_CATALOGO);
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][1] || "").trim() === target) {
+      sheet.deleteRow(i + 1);
+      return true;
+    }
+  }
+  return false;
 }
 
 /* ============================================================================
@@ -712,18 +863,27 @@ function ensureSheetsInitialized_() {
     catalogoSheet.setFrozenRows(1);
 
     const defaultCatalogRows = [
-      ["arreglo", "promo_estado", "Promo Estado", 15, "", "bi-stars", "SI"],
-      ["arreglo", "ramo_12_rosas", "Ramo 12 Rosas", 35, "", "bi-flower1", "SI"],
-      ["arreglo", "caja_girasoles", "Caja Girasoles", 42, "", "bi-sun-fill", "SI"],
-      ["arreglo", "arreglo_especial", "Arreglo Especial", 55, "", "bi-gem", "SI"],
-      ["extra", "extra_chocolates", "Chocolates", 5, "CON CHOCOLATES", "bi-gift-fill", "SI"],
-      ["extra", "extra_globo", "Globo", 4, "CON GLOBO", "bi-balloon-heart-fill", "SI"],
-      ["extra", "extra_peluche", "Peluche", 10, "CON PELUCHE", "bi-heart-fill", "SI"],
-      ["entrega", "delivery_centro", "Delivery Centro", 3, "", "bi-scooter", "SI"],
-      ["entrega", "delivery_norte", "Delivery Norte", 5, "", "bi-truck", "SI"],
-      ["entrega", "retiro_tienda", "Retiro en tienda", 0, "", "bi-shop", "SI"]
+      ["arreglo", "promo_estado", "PROMO-1", "Promo Estado", 15, "", "bi-stars", "", "SI"],
+      ["arreglo", "ramo_12_rosas", "TK-01", "Ramo 12 Rosas", 35, "", "bi-flower1", "", "SI"],
+      ["arreglo", "caja_girasoles", "TK-02", "Caja Girasoles", 42, "", "bi-sun-fill", "", "SI"],
+      ["arreglo", "arreglo_especial", "TK-03", "Arreglo Especial", 55, "", "bi-gem", "", "SI"],
+      ["extra", "extra_chocolates", "EX-01", "Chocolates", 5, "CON CHOCOLATES", "bi-gift-fill", "", "SI"],
+      ["extra", "extra_globo", "EX-02", "Globo", 4, "CON GLOBO", "bi-balloon-heart-fill", "", "SI"],
+      ["extra", "extra_peluche", "EX-03", "Peluche", 10, "CON PELUCHE", "bi-heart-fill", "", "SI"],
+      ["extra", "extra_tarjeta", "EX-04", "Tarjeta extra", 2, "CON TARJETA EXTRA", "bi-envelope-heart-fill", "", "SI"],
+      ["entrega", "delivery_centro", "DEL-1", "Delivery Centro", 3, "", "bi-scooter", "", "SI"],
+      ["entrega", "delivery_norte", "DEL-2", "Delivery Norte", 5, "", "bi-truck", "", "SI"],
+      ["entrega", "delivery_sur", "DEL-3", "Delivery Sur / Valle", 6, "", "bi-geo-alt-fill", "", "SI"]
     ];
     catalogoSheet.getRange(2, 1, defaultCatalogRows.length, HEADERS_CATALOGO.length).setValues(defaultCatalogRows);
+  }
+
+  let configSheet = ss.getSheetByName(SHEET_CONFIG);
+  if (!configSheet) {
+    configSheet = ss.insertSheet(SHEET_CONFIG);
+    configSheet.getRange(1, 1, 1, HEADERS_CONFIG.length).setValues([HEADERS_CONFIG]).setFontWeight("bold");
+    configSheet.setFrozenRows(1);
+    configSheet.appendRow(["TASA_BDV_BCV", 52.0, new Date().toISOString()]);
   }
 
   let usuariosSheet = ss.getSheetByName(SHEET_USUARIOS);
