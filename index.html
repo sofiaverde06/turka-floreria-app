@@ -25,7 +25,7 @@
   <!-- Bootstrap Icons (CDN) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
   <!-- Estilos personalizados TURKA -->
-  <link rel="stylesheet" href="./styles.css?v=9">
+  <link rel="stylesheet" href="./styles.css?v=10">
 </head>
 <body>
   <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
@@ -170,6 +170,21 @@
         </div>
       </div>
 
+      <!-- Sub-pestañas de Caja Rápida (Solo turka): Nuevo Pedido vs Pendientes de Pago -->
+      <div class="caja-subtabs" role="tablist" aria-label="Subsecciones de Caja Rápida">
+        <button type="button" class="caja-subtab-btn active" data-caja-subtab="nuevo" role="tab" aria-selected="true">
+          <i class="bi bi-plus-circle-fill"></i>
+          <span>Nuevo Pedido</span>
+        </button>
+        <button type="button" class="caja-subtab-btn" data-caja-subtab="pendientes" role="tab" aria-selected="false">
+          <span aria-hidden="true">⏳</span>
+          <span>Pendientes de Pago</span>
+          <span id="cajaPendientesCount" class="caja-pend-badge">0</span>
+        </button>
+      </div>
+
+      <!-- SUB-VISTA A: NUEVO PEDIDO / PRE-ORDEN -->
+      <div id="cajaSubNuevo">
       <!-- Barra Rápida WhatsApp: Copiar Plantilla + Pegar Pedido -->
       <div class="wa-quick-bar">
         <button id="btnCopiarPlantillaWa" type="button" class="btn-wa-quick btn-wa-template">
@@ -476,6 +491,31 @@
             </div>
           </div>
         </div>
+        <!-- Interruptor rápido: ¿Ya pagó? (Pre-Orden vs Comanda Oficial directa) -->
+        <div class="paid-now-box">
+          <label class="field-label mb-2"><i class="bi bi-shield-check text-success me-1"></i>¿El cliente ya envió el pago?</label>
+          <div class="paid-now-toggle" role="radiogroup" aria-label="Confirmación de pago inmediato">
+            <button type="button" class="paid-now-btn active" data-ya-pago="no" aria-pressed="true">
+              <span>⏳ No (Enviar cobro)</span>
+            </button>
+            <button type="button" class="paid-now-btn" data-ya-pago="si" aria-pressed="false">
+              <span>✅ Sí, ya pagó</span>
+            </button>
+          </div>
+
+          <div id="comprobantePagoWrap" class="comprobante-wrap d-none">
+            <input id="inputComprobantePago" type="file" accept="image/*" class="d-none">
+            <button id="btnSubirComprobante" type="button" class="btn-upload-comprobante">
+              <i class="bi bi-receipt"></i>
+              <span>Adjuntar comprobante / capture (opcional)</span>
+            </button>
+            <div id="previewComprobanteWrap" class="comp-preview-row d-none">
+              <img id="previewComprobanteImg" src="" alt="Comprobante de pago">
+              <span id="previewComprobanteInfo" class="small fw-bold text-success flex-grow-1">Capture listo</span>
+              <button id="btnQuitarComprobante" type="button" class="btn btn-sm btn-outline-danger rounded-pill">Quitar</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- BLOQUE 6: NOTA / DEDICATORIA -->
@@ -516,13 +556,26 @@
         </div>
 
         <button id="btnGuardarCopiar" type="button" class="btn-giant-green">
-          <i class="bi bi-file-earmark-check-fill fs-4"></i>
-          <span>GUARDAR Y GENERAR ORDEN</span>
+          <i class="bi bi-whatsapp fs-4"></i>
+          <span id="btnGuardarCopiarText">GUARDAR PRE-ORDEN Y COPIAR COBRO</span>
         </button>
 
         <button id="btnCopiarUltimo" type="button" class="btn-reCopy d-none">
-          <i class="bi bi-clipboard-check"></i> Volver a copiar último resumen
+          <i class="bi bi-clipboard-check"></i> Volver a copiar último cobro
         </button>
+      </div>
+      </div><!-- /#cajaSubNuevo -->
+
+      <!-- SUB-VISTA B: BANDEJA PENDIENTES DE PAGO (PRE-ÓRDENES ESPERANDO CAPTURE) -->
+      <div id="cajaSubPendientes" class="d-none">
+        <div class="pendientes-info-banner">
+          <i class="bi bi-shield-lock-fill fs-5 flex-shrink-0"></i>
+          <div>
+            <strong>Regla de Taller:</strong> Estas pre-órdenes aún <strong>no</strong> aparecen en la pantalla del <code>armador</code> ni del <code>delivery</code> hasta confirmar el pago y generar su Comanda Oficial (<code>CMD-XXX</code>).
+          </div>
+        </div>
+        <input id="inputCapturePendiente" type="file" accept="image/*" class="d-none">
+        <div id="pendientesPagoList" class="orders-stack"></div>
       </div>
     </section>
 
@@ -1065,7 +1118,7 @@
   <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
   <!-- Configuración y Lógica TURKA -->
-  <script src="./config.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./config.js?v=10"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

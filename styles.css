@@ -3124,6 +3124,210 @@ body, button, input, select, textarea, .btn, .form-control, .form-select, .card,
   color: #374151;
 }
 
+/* ---------- Flujo 2 Fases: Pre-Orden vs Comanda Oficial (CMD-XXX) ---------- */
+.caja-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.caja-subtab-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 10px 8px;
+  min-height: 48px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.caja-subtab-btn.active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+}
+
+.caja-subtab-btn[data-caja-subtab="pendientes"].active {
+  border-color: var(--sem-red);
+  background: var(--sem-red-soft);
+  color: #991B1B;
+}
+
+.caja-pend-badge {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--sem-red);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.paid-now-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.paid-now-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.paid-now-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 13px;
+  padding: 10px 8px;
+  min-height: 48px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.paid-now-btn.active[data-ya-pago="no"] {
+  border-color: #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+}
+
+.paid-now-btn.active[data-ya-pago="si"] {
+  border-color: var(--sem-green);
+  background: var(--sem-green-soft);
+  color: #166534;
+}
+
+.comprobante-wrap {
+  margin-top: 10px;
+}
+
+.btn-upload-comprobante {
+  width: 100%;
+  min-height: 44px;
+  border: 2px dashed #86EFAC;
+  background: #F0FDF4;
+  color: #166534;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.comp-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #F0FDF4;
+  border: 1px solid #86EFAC;
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.comp-preview-row img {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.pendientes-info-banner {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  border-radius: 14px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.preorden-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow-card);
+  border-left: 6px solid var(--sem-red);
+}
+
+.badge-preorden {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.badge-comanda-oficial {
+  background: #166534;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.preorden-actions-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.btn-pre-secondary {
+  min-height: 42px;
+  border-radius: 11px;
+  border: 1px solid var(--border-soft);
+  background: #F8FAFC;
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.btn-confirm-comanda {
+  width: 100%;
+  min-height: 52px;
+  border: none;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #16A34A, #15803D);
+  color: #FFFFFF;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.25);
+}
+
 /* Ajustes para pantallas muy estrechas (<360px) */
 @media (max-width: 360px) {
   .touch-grid-3 {

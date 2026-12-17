@@ -52,7 +52,11 @@ const HEADERS_PEDIDOS = [
   "Tasa_Dia",
   "Total_Bs",
   "Link_Ubicacion",
-  "Referencia_Adicional"
+  "Referencia_Adicional",
+  "Numero_Comanda",
+  "Estado_Pago",
+  "Fecha_Pago",
+  "Comprobante_Pago"
 ];
 
 const HEADERS_CATALOGO = ["tipo", "id", "Ref", "nombre", "precio", "etiqueta", "icono", "foto_url", "activo"];
@@ -307,6 +311,10 @@ function getPedidos_() {
       Total_Bs: Number(row[27]) || 0,
       Link_Ubicacion: String(row[28] || ""),
       Referencia_Adicional: String(row[29] || ""),
+      Numero_Comanda: String(row[30] || ""),
+      Estado_Pago: String(row[31] || row[20] || "por_pagar"),
+      Fecha_Pago: String(row[32] || ""),
+      Comprobante_Pago: String(row[33] || ""),
       sincronizado: true
     });
   }
@@ -338,10 +346,18 @@ function crearPedido_(pedido) {
 
   let fotoRefUrl = "";
   const rawFotoRef = pedido.foto_referencia_base64 || pedido.foto_referencia || "";
-  if (rawFotoRef && String(rawFotoRef).indexOf("data:image") === 0) {
+  if (rawFotoRef && String(rawFotoRef).indexOf("data:image") === 0 && String(rawFotoRef).indexOf("data:image/svg") !== 0) {
     fotoRefUrl = saveBase64ImageToDrive_(rawFotoRef, "REF_" + id);
   } else if (rawFotoRef && String(rawFotoRef).indexOf("http") === 0) {
     fotoRefUrl = String(rawFotoRef);
+  }
+
+  let comprobanteUrl = "";
+  const rawComp = pedido.comprobante_pago_base64 || pedido.Comprobante_Pago || "";
+  if (rawComp && String(rawComp).indexOf("data:image") === 0) {
+    comprobanteUrl = saveBase64ImageToDrive_(rawComp, "PAGO_" + (pedido.Numero_Comanda || id));
+  } else if (rawComp && String(rawComp).indexOf("http") === 0) {
+    comprobanteUrl = String(rawComp);
   }
 
   const total = Number(pedido.total) || 0;
@@ -349,6 +365,11 @@ function crearPedido_(pedido) {
   const saldoPendiente = pedido.Saldo_Pendiente !== undefined
     ? Number(pedido.Saldo_Pendiente)
     : Math.max(0, total - abono);
+  const estadoPago = String(pedido.Estado_Pago || pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar"));
+  let numeroComanda = String(pedido.Numero_Comanda || "").trim();
+  if (!numeroComanda && pedido.estado && pedido.estado !== "por_pagar") {
+    numeroComanda = getNextComandaNumber_(sheet);
+  }
 
   const row = [
     id,
@@ -371,7 +392,7 @@ function crearPedido_(pedido) {
     abono,
     saldoPendiente,
     pedido.es_reserva ? "SI" : "NO",
-    String(pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
+    estadoPago,
     String(pedido.Tipo_Entrega || pedido.tipo_entrega || "delivery"),
     String(pedido.Receptor || pedido.receptor || ""),
     String(pedido.Metodo_Pago || pedido.metodo_pago || "Pago Móvil"),
@@ -380,7 +401,11 @@ function crearPedido_(pedido) {
     Number(pedido.Tasa_Dia || 0) || 0,
     Number(pedido.Total_Bs || 0) || 0,
     String(pedido.Link_Ubicacion || pedido.link_ubicacion || ""),
-    String(pedido.Referencia_Adicional || pedido.referencia_adicional || "")
+    String(pedido.Referencia_Adicional || pedido.referencia_adicional || ""),
+    numeroComanda,
+    estadoPago,
+    String(pedido.Fecha_Pago || (numeroComanda ? fechaIso : "")),
+    comprobanteUrl
   ];
 
   sheet.appendRow(row);
@@ -396,7 +421,9 @@ function crearPedido_(pedido) {
   return {
     ok: true,
     id: id,
+    Numero_Comanda: numeroComanda,
     foto_referencia_url: fotoRefUrl,
+    comprobante_pago_url: comprobanteUrl,
     cliente_frecuente: clienteGuardado
   };
 }
@@ -432,16 +459,54 @@ function actualizarEstado_(payload) {
   if (payload.Saldo_Pendiente !== undefined) {
     sheet.getRange(rowIndex, 19).setValue(Number(payload.Saldo_Pendiente) || 0);
   }
-  if (payload.estado_pago) {
-    sheet.getRange(rowIndex, 21).setValue(String(payload.estado_pago));
+  if (payload.estado_pago || payload.Estado_Pago) {
+    const ep = String(payload.Estado_Pago || payload.estado_pago);
+    sheet.getRange(rowIndex, 21).setValue(ep);
+    sheet.getRange(rowIndex, 32).setValue(ep);
+  }
+
+  let numeroComanda = String(payload.Numero_Comanda || sheet.getRange(rowIndex, 31).getValue() || "").trim();
+  if (!numeroComanda && payload.estado && payload.estado !== "por_pagar") {
+    numeroComanda = getNextComandaNumber_(sheet);
+  }
+  if (numeroComanda) {
+    sheet.getRange(rowIndex, 31).setValue(numeroComanda);
+  }
+
+  if (payload.Fecha_Pago) {
+    sheet.getRange(rowIndex, 33).setValue(String(payload.Fecha_Pago));
+  }
+
+  let comprobanteUrl = "";
+  if (payload.comprobante_pago_base64 && String(payload.comprobante_pago_base64).indexOf("data:image") === 0) {
+    comprobanteUrl = saveBase64ImageToDrive_(payload.comprobante_pago_base64, "PAGO_" + (numeroComanda || id));
+    sheet.getRange(rowIndex, 34).setValue(comprobanteUrl);
   }
 
   return {
     ok: true,
     id: id,
     estado: payload.estado || "",
-    foto_entrega_url: fotoEntregaUrl
+    Numero_Comanda: numeroComanda,
+    foto_entrega_url: fotoEntregaUrl,
+    comprobante_pago_url: comprobanteUrl
   };
+}
+
+function getNextComandaNumber_(sheet) {
+  const lastRow = sheet.getLastRow();
+  let maxNum = 100;
+  if (lastRow > 1) {
+    const colVals = sheet.getRange(2, 31, lastRow - 1, 1).getValues();
+    for (let i = 0; i < colVals.length; i++) {
+      const m = String(colVals[i][0] || "").match(/CMD-(\d+)/i);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+  }
+  return "CMD-" + (maxNum + 1);
 }
 
 function findRowByOrderId_(sheet, id) {

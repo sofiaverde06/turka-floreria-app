@@ -28,7 +28,7 @@
     por_pagar: {
       label: "Por Pagar",
       next: "en_armado",
-      btnText: "Confirmar Pago → Pasar a Taller",
+      btnText: "✅ Confirmar Pago → Generar Comanda",
       btnClass: "btn-stage-pay",
       btnIcon: "bi-check2-circle"
     },
@@ -60,6 +60,7 @@
     currentUser: null,
     loginSelectedUser: "turka",
     currentView: "caja",
+    cajaSubtab: "nuevo", // "nuevo" | "pendientes"
     tallerFilter: "por_pagar",
     catalogo: structuredCloneFallback(CFG.CATALOGO),
     tasaBcv: {
@@ -84,6 +85,8 @@
       tipoEntrega: "delivery", // "delivery" | "pickup"
       metodoPago: "Pago Móvil",
       subMetodoExterno: "",
+      yaPago: false,
+      comprobantePagoBase64: "",
       llevaNota: false,
       arreglos: {}, // { id: cantidad }
       extras: new Set(),
@@ -95,6 +98,7 @@
     ultimoResumenTexto: "",
     lastGeneratedOrder: null,
     entregaTargetOrderId: null,
+    captureTargetOrderId: null,
     deferredInstallPrompt: null,
     syncing: false
   };
@@ -120,6 +124,7 @@
     renderCajaCatalogo();
     syncDeliveryModeUi();
     syncNoteToggleUi();
+    syncPaidNowUi();
     updateCajaLiveSummary();
     updateClientsCounters();
     restoreSessionOrShowLogin();
@@ -190,6 +195,23 @@
     els.btnCatElegirFoto = document.getElementById("btnCatElegirFoto");
     els.btnGuardarCatalogoItem = document.getElementById("btnGuardarCatalogoItem");
     els.catalogoManageList = document.getElementById("catalogoManageList");
+
+    // Sub-pestañas Caja (Nuevo Pedido vs Pendientes de Pago) y ¿Ya pagó?
+    els.cajaSubtabBtns = document.querySelectorAll(".caja-subtab-btn");
+    els.cajaSubNuevo = document.getElementById("cajaSubNuevo");
+    els.cajaSubPendientes = document.getElementById("cajaSubPendientes");
+    els.cajaPendientesCount = document.getElementById("cajaPendientesCount");
+    els.pendientesPagoList = document.getElementById("pendientesPagoList");
+    els.inputCapturePendiente = document.getElementById("inputCapturePendiente");
+    els.paidNowBtns = document.querySelectorAll(".paid-now-btn");
+    els.comprobantePagoWrap = document.getElementById("comprobantePagoWrap");
+    els.inputComprobantePago = document.getElementById("inputComprobantePago");
+    els.btnSubirComprobante = document.getElementById("btnSubirComprobante");
+    els.previewComprobanteWrap = document.getElementById("previewComprobanteWrap");
+    els.previewComprobanteImg = document.getElementById("previewComprobanteImg");
+    els.previewComprobanteInfo = document.getElementById("previewComprobanteInfo");
+    els.btnQuitarComprobante = document.getElementById("btnQuitarComprobante");
+    els.btnGuardarCopiarText = document.getElementById("btnGuardarCopiarText");
 
     // Caja
     els.scheduleBtns = document.querySelectorAll(".schedule-btn");
@@ -404,7 +426,9 @@
     els.paystateBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         state.caja.estadoPago = btn.dataset.paystate;
+        state.caja.yaPago = state.caja.estadoPago !== "por_pagar";
         syncReservationFormUi();
+        syncPaidNowUi();
         updateCajaLiveSummary();
       });
     });
@@ -421,6 +445,32 @@
       els.inputMontoAbono.value = half > 0 ? String(half) : "";
       updateCajaLiveSummary();
     });
+
+    // Sub-pestañas de Caja (Nuevo Pedido vs Pendientes de Pago)
+    els.cajaSubtabBtns.forEach((btn) => {
+      btn.addEventListener("click", () => switchCajaSubtab(btn.dataset.cajaSubtab));
+    });
+
+    // Interruptor ¿Ya pagó? + comprobante de pago opcional
+    els.paidNowBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.yaPago = btn.dataset.yaPago === "si";
+        if (state.caja.tipoProgramacion === "reserva") {
+          if (!state.caja.yaPago) {
+            state.caja.estadoPago = "por_pagar";
+          } else if (state.caja.estadoPago === "por_pagar") {
+            state.caja.estadoPago = "pagado_total";
+          }
+          syncReservationFormUi();
+        }
+        syncPaidNowUi();
+      });
+    });
+
+    els.btnSubirComprobante.addEventListener("click", () => els.inputComprobantePago.click());
+    els.inputComprobantePago.addEventListener("change", handleComprobanteFormChange);
+    els.btnQuitarComprobante.addEventListener("click", clearComprobanteForm);
+    els.inputCapturePendiente.addEventListener("change", handleCapturePendienteChange);
 
     // WhatsApp: Copiar plantilla, Pegar pedido y Carta del Pedido
     els.btnCopiarPlantillaWa.addEventListener("click", handleCopyClientTemplate);
@@ -809,7 +859,7 @@
           textEl.textContent = "Entregados Hoy";
         }
         if (textEl && f === "reservas") {
-          textEl.textContent = "Próximas Reservas";
+          textEl.textContent = "Reservas Pagadas";
         }
       });
       state.tallerFilter = "en_armado";
@@ -963,6 +1013,235 @@
       b.setAttribute("aria-pressed", String(active));
     });
     els.notaTextoWrap.classList.toggle("d-none", !state.caja.llevaNota);
+  }
+
+  function switchCajaSubtab(subtab) {
+    state.cajaSubtab = subtab === "pendientes" ? "pendientes" : "nuevo";
+    els.cajaSubtabBtns.forEach((b) => {
+      const active = b.dataset.cajaSubtab === state.cajaSubtab;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    if (els.cajaSubNuevo) els.cajaSubNuevo.classList.toggle("d-none", state.cajaSubtab !== "nuevo");
+    if (els.cajaSubPendientes) els.cajaSubPendientes.classList.toggle("d-none", state.cajaSubtab !== "pendientes");
+    if (state.cajaSubtab === "pendientes") {
+      renderPendientesPago();
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function syncPaidNowUi() {
+    const paid = Boolean(state.caja.yaPago);
+    if (els.paidNowBtns) {
+      els.paidNowBtns.forEach((b) => {
+        const active = (b.dataset.yaPago === "si") === paid;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+    }
+    if (els.comprobantePagoWrap) {
+      els.comprobantePagoWrap.classList.toggle("d-none", !paid);
+    }
+    if (els.btnGuardarCopiarText) {
+      els.btnGuardarCopiarText.textContent = paid
+        ? "✅ GUARDAR Y GENERAR COMANDA OFICIAL"
+        : "GUARDAR PRE-ORDEN Y COPIAR COBRO";
+    }
+  }
+
+  async function handleComprobanteFormChange(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToBase64(file, 800, 0.72);
+      state.caja.comprobantePagoBase64 = compressed.dataUrl;
+      els.previewComprobanteImg.src = compressed.dataUrl;
+      els.previewComprobanteInfo.textContent = `Capture listo (${compressed.sizeKb} KB)`;
+      els.previewComprobanteWrap.classList.remove("d-none");
+      els.btnSubirComprobante.classList.add("d-none");
+      showToast("Comprobante de pago adjuntado", "success");
+    } catch (_) {
+      showToast("No se pudo procesar el comprobante", "danger");
+    }
+  }
+
+  function clearComprobanteForm() {
+    state.caja.comprobantePagoBase64 = "";
+    if (els.inputComprobantePago) els.inputComprobantePago.value = "";
+    if (els.previewComprobanteImg) els.previewComprobanteImg.src = "";
+    if (els.previewComprobanteWrap) els.previewComprobanteWrap.classList.add("d-none");
+    if (els.btnSubirComprobante) els.btnSubirComprobante.classList.remove("d-none");
+  }
+
+  function isOfficialComanda(order) {
+    return Boolean(order && order.Numero_Comanda && order.estado !== "por_pagar");
+  }
+
+  function getNextComandaNumber() {
+    const seqKey = "turka_floreria_cmd_seq_v1";
+    let maxNum = Number(localStorage.getItem(seqKey)) || 100;
+    state.pedidos.forEach((p) => {
+      const m = String(p.Numero_Comanda || "").match(/CMD-(\d+)/i);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    const next = maxNum + 1;
+    localStorage.setItem(seqKey, String(next));
+    return `CMD-${next}`;
+  }
+
+  function renderPendientesPago() {
+    const pendientes = state.pedidos.filter((p) => p.estado === "por_pagar");
+    if (els.cajaPendientesCount) {
+      els.cajaPendientesCount.textContent = String(pendientes.length);
+    }
+    if (!els.pendientesPagoList) return;
+
+    if (pendientes.length === 0) {
+      els.pendientesPagoList.innerHTML = `
+        <div class="empty-state">
+          <i class="bi bi-check2-all text-success"></i>
+          <h3>Sin pre-órdenes pendientes de pago</h3>
+          <p class="mb-0 small">Todas las pre-órdenes ya fueron cobradas y convertidas en Comandas Oficiales.</p>
+        </div>
+      `;
+      return;
+    }
+
+    els.pendientesPagoList.innerHTML = pendientes.map((order) => {
+      const tasa = Number(order.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0;
+      const totalBs = Number(order.Total_Bs) > 0 ? Number(order.Total_Bs) : +(Number(order.total || 0) * tasa).toFixed(2);
+      const productos = (order.arreglos || []).map((a) => `${a.cantidad > 1 ? `${a.cantidad}× ` : ""}${a.nombre}`).join(" + ");
+      const reservaLine = order.es_reserva && order.Fecha_Entrega
+        ? `<div class="small fw-bold text-warning-emphasis mb-1"><i class="bi bi-calendar-event me-1"></i>Reserva para ${escapeHtml(formatHumanDate(order.Fecha_Entrega))} (${escapeHtml(order.Hora_Entrega || "Mañana")})</div>`
+        : "";
+
+      return `
+        <article class="preorden-card">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <span class="badge-preorden">⏳ PRE-ORDEN • #${escapeHtml(order.id)}</span>
+              <h3 class="h6 fw-bold mt-1 mb-0">${escapeHtml(order.cliente)}</h3>
+              <div class="small text-muted">${escapeHtml(order.telefono || "S/N")} • ${formatTime(order.fecha_iso)}</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-bold text-success fs-5 lh-1">${formatMoneyUsd(order.total)}</div>
+              <div class="small fw-bold text-primary">${formatBs(totalBs)}</div>
+            </div>
+          </div>
+
+          ${reservaLine}
+          <div class="small fw-semibold text-dark mb-1">${escapeHtml(productos)}</div>
+          <div class="small text-muted mb-2">${escapeHtml(order.Metodo_Pago || "Pago Móvil")} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}</div>
+
+          ${order.Comprobante_Pago ? `
+            <div class="small text-success fw-bold mb-2">
+              <i class="bi bi-check-circle-fill me-1"></i>Capture adjunto
+              <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-zoom-src="${escapeAttr(order.Comprobante_Pago)}" data-zoom-title="Comprobante — ${escapeAttr(order.cliente)}">Ver</button>
+            </div>
+          ` : ""}
+
+          <div class="preorden-actions-top">
+            <button type="button" class="btn-pre-secondary" data-pre-copy-id="${escapeAttr(order.id)}">
+              <i class="bi bi-whatsapp text-success"></i> Copiar Cobro
+            </button>
+            <button type="button" class="btn-pre-secondary" data-pre-capture-id="${escapeAttr(order.id)}">
+              <i class="bi bi-receipt text-primary"></i> ${order.Comprobante_Pago ? "Cambiar Capture" : "Subir Capture"}
+            </button>
+          </div>
+
+          <button type="button" class="btn-confirm-comanda" data-pre-confirm-id="${escapeAttr(order.id)}">
+            <i class="bi bi-check-circle-fill"></i>
+            <span>✅ Confirmar Pago → Generar Comanda</span>
+          </button>
+        </article>
+      `;
+    }).join("");
+
+    els.pendientesPagoList.querySelectorAll("[data-pre-copy-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const order = state.pedidos.find((p) => p.id === btn.dataset.preCopyId);
+        if (!order) return;
+        const ok = await copyToClipboard(buildWhatsAppSummary(order));
+        showToast(ok ? "Cobro copiado para WhatsApp 📋" : "No se pudo copiar", ok ? "success" : "warning");
+      });
+    });
+
+    els.pendientesPagoList.querySelectorAll("[data-pre-capture-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.captureTargetOrderId = btn.dataset.preCaptureId;
+        els.inputCapturePendiente.value = "";
+        els.inputCapturePendiente.click();
+      });
+    });
+
+    els.pendientesPagoList.querySelectorAll("[data-pre-confirm-id]").forEach((btn) => {
+      btn.addEventListener("click", () => confirmPaymentAndGenerateComanda(btn.dataset.preConfirmId));
+    });
+
+    bindZoomButtons(els.pendientesPagoList);
+  }
+
+  async function handleCapturePendienteChange(event) {
+    const file = event.target.files && event.target.files[0];
+    const orderId = state.captureTargetOrderId;
+    if (!file || !orderId) return;
+
+    const order = state.pedidos.find((p) => p.id === orderId);
+    if (!order) return;
+
+    try {
+      const compressed = await compressImageToBase64(file, 800, 0.72);
+      order.Comprobante_Pago = compressed.dataUrl;
+      saveLocalOrders();
+      renderPendientesPago();
+      showToast("Comprobante adjuntado. Ahora pulsa Confirmar Pago.", "success");
+    } catch (_) {
+      showToast("Error al procesar el comprobante", "danger");
+    } finally {
+      state.captureTargetOrderId = null;
+      els.inputCapturePendiente.value = "";
+    }
+  }
+
+  async function confirmPaymentAndGenerateComanda(orderId) {
+    if (!isAdmin()) return;
+    const order = state.pedidos.find((p) => p.id === orderId);
+    if (!order) return;
+
+    const nowIso = new Date().toISOString();
+    if (!order.Numero_Comanda) {
+      order.Numero_Comanda = getNextComandaNumber();
+    }
+    order.estado = "en_armado";
+    order.Fecha_Pago = nowIso;
+
+    if (order.es_reserva && (Number(order.Abono) || 0) > 0 && (Number(order.Saldo_Pendiente) || 0) > 0) {
+      order.Estado_Pago = "abono";
+      order.estado_pago = "abono";
+    } else {
+      order.Abono = Number(order.total) || 0;
+      order.Saldo_Pendiente = 0;
+      order.Estado_Pago = "pagado_total";
+      order.estado_pago = "pagado_total";
+    }
+
+    order.sincronizado = IS_DEMO;
+    state.lastGeneratedOrder = order;
+    state.ultimoResumenTexto = buildWhatsAppSummary(order);
+    saveLocalOrders();
+    renderAllViews();
+
+    const destino = isFutureReservation(order) ? "Reservas Pagadas 📅" : "Pizarra de Taller 🔵";
+    showToast(`✅ Pago confirmado • Comanda Oficial ${order.Numero_Comanda} enviada a ${destino}`, "success");
+
+    openOrderCartaModal(order);
+
+    if (!IS_DEMO && navigator.onLine) {
+      await updateOrderInBackend(order);
+    }
   }
 
   function renderPaymentMethods() {
@@ -1335,13 +1614,14 @@
     const totalBs = +(total * tasaDia).toFixed(2);
 
     const esReserva = state.caja.tipoProgramacion === "reserva";
+    const yaPago = Boolean(state.caja.yaPago);
     const todayYmd = getLocalYMD();
     let fechaProgramada = todayYmd;
     let horaEntrega = "Hoy";
-    let estadoPago = "por_pagar";
-    let abono = 0;
-    let saldoPendiente = total;
-    let estadoInicial = "por_pagar";
+    let estadoPago = yaPago ? "pagado_total" : "por_pagar";
+    let abono = yaPago ? total : 0;
+    let saldoPendiente = yaPago ? 0 : total;
+    let estadoInicial = yaPago ? "en_armado" : "por_pagar";
 
     if (esReserva) {
       fechaProgramada = els.inputFechaReserva.value || state.caja.fechaEntrega;
@@ -1352,9 +1632,14 @@
       }
 
       horaEntrega = state.caja.horaEntrega || "Mañana";
-      estadoPago = state.caja.estadoPago || "pagado_total";
+      estadoPago = yaPago ? (state.caja.estadoPago === "por_pagar" ? "pagado_total" : state.caja.estadoPago) : "por_pagar";
 
-      if (estadoPago === "pagado_total") {
+      if (!yaPago || estadoPago === "por_pagar") {
+        abono = 0;
+        saldoPendiente = total;
+        estadoPago = "por_pagar";
+        estadoInicial = "por_pagar";
+      } else if (estadoPago === "pagado_total") {
         abono = total;
         saldoPendiente = 0;
         estadoInicial = "en_armado";
@@ -1369,17 +1654,15 @@
         saldoPendiente = Math.max(0, +(total - abono).toFixed(2));
         estadoPago = saldoPendiente === 0 ? "pagado_total" : "abono";
         estadoInicial = "en_armado";
-      } else {
-        abono = 0;
-        saldoPendiente = total;
-        estadoInicial = "por_pagar";
       }
     }
 
     els.btnGuardarCopiar.disabled = true;
 
     const nowIso = new Date().toISOString();
-    const orderId = generateOrderId();
+    const esComandaOficial = estadoInicial !== "por_pagar";
+    const numeroComanda = esComandaOficial ? getNextComandaNumber() : "";
+    const orderId = esComandaOficial ? numeroComanda : generatePreOrderId();
 
     // Si no subió foto manual, usar automáticamente la foto de la tarjeta de promo elegida
     const promoFoto = itemsArreglos.find((a) => a.foto)?.foto || "";
@@ -1390,6 +1673,10 @@
 
     const nuevoPedido = {
       id: orderId,
+      Numero_Comanda: numeroComanda,
+      Estado_Pago: estadoPago,
+      Fecha_Pago: esComandaOficial ? nowIso : "",
+      Comprobante_Pago: esComandaOficial ? (state.caja.comprobantePagoBase64 || "") : "",
       fecha_iso: nowIso,
       cliente,
       telefono,
@@ -1438,20 +1725,21 @@
       backendSynced = await postOrderToBackend(nuevoPedido);
     }
 
-    // 4. Actualizar UI, limpiar formulario y abrir Carta / Orden del Pedido
+    // 4. Actualizar UI y limpiar formulario
     state.lastGeneratedOrder = nuevoPedido;
     renderAllViews();
     resetCajaForm();
     els.btnGuardarCopiar.disabled = false;
 
-    const savedMsg = IS_DEMO
-      ? "Orden generada y resumen copiado"
-      : backendSynced
-        ? "Orden guardada en Sheets y resumen copiado"
-        : "Orden guardada en local (sin señal) y resumen copiado";
-    showToast(copied ? savedMsg : "Orden guardada. Puedes copiar el resumen desde la Carta.", copied ? "success" : "warning");
-
-    openOrderCartaModal(nuevoPedido);
+    if (esComandaOficial) {
+      showToast(`✅ Pago confirmado • Comanda Oficial ${numeroComanda} generada`, "success");
+      openOrderCartaModal(nuevoPedido);
+    } else {
+      const preMsg = copied
+        ? `⏳ Pre-Orden #${orderId} guardada en Pendientes de Pago y cobro copiado`
+        : `⏳ Pre-Orden #${orderId} guardada en Pendientes de Pago`;
+      showToast(preMsg, "success");
+    }
   }
 
   function buildWhatsAppSummary(order) {
@@ -1547,6 +1835,8 @@
     state.caja.tipoEntrega = "delivery";
     state.caja.metodoPago = "Pago Móvil";
     state.caja.subMetodoExterno = "";
+    state.caja.yaPago = false;
+    clearComprobanteForm();
     state.caja.llevaNota = false;
     state.caja.arreglos = {};
     state.caja.extras.clear();
@@ -1576,6 +1866,7 @@
     syncReservationFormUi();
     syncDeliveryModeUi();
     syncNoteToggleUi();
+    syncPaidNowUi();
     renderPaymentMethods();
     renderCustomExtrasChips();
     renderCajaCatalogo();
@@ -2134,6 +2425,7 @@
     syncReservationFormUi();
     syncDeliveryModeUi();
     syncNoteToggleUi();
+    syncPaidNowUi();
     renderPaymentMethods();
     renderCustomExtrasChips();
     renderCajaCatalogo();
@@ -2201,16 +2493,20 @@
            <div class="carta-currency-secondary">Ref: ${escapeHtml(formatBs(totalBs))} • Tasa BDV/BCV: ${escapeHtml(formatRateNum(tasa))} Bs/$</div>
          </div>`;
 
+    const esComanda = Boolean(order.Numero_Comanda);
+    const codigoDisplay = esComanda ? order.Numero_Comanda : `PRE-ORDEN #${order.id}`;
+    const subtituloCarta = esComanda ? "Comanda Oficial — Pago Confirmado" : "Pre-Orden (Pendiente de Pago)";
+
     els.printableOrderCard.innerHTML = `
       <div class="carta-header">
         <div class="carta-brand">
           <img src="./logo.png" alt="TURKA Flowers" class="carta-logo">
           <div>
             <div class="fw-bold fs-6 lh-1">TURKA Flowers</div>
-            <small class="text-muted">Carta / Orden de Pedido</small>
+            <small class="text-muted">${escapeHtml(subtituloCarta)}</small>
           </div>
         </div>
-        <span class="carta-order-num">#${escapeHtml(order.id)}</span>
+        <span class="${esComanda ? "badge-comanda-oficial" : "badge-preorden"}">${escapeHtml(codigoDisplay)}</span>
       </div>
 
       ${order.foto_referencia ? `
@@ -2247,10 +2543,16 @@
             <span class="carta-row-val">${escapeHtml(order.Referencia_Adicional)}</span>
           </div>
         ` : ""}
-        <div class="carta-row border-0 pb-0">
+        <div class="carta-row">
           <span class="carta-row-label">Pago</span>
           <span class="carta-row-val">${escapeHtml(order.Metodo_Pago || "Pago Móvil")} • ${escapeHtml(pagoEstadoTexto)}</span>
         </div>
+        ${order.Fecha_Pago ? `
+          <div class="carta-row border-0 pb-0">
+            <span class="carta-row-label">Confirmado</span>
+            <span class="carta-row-val text-success">${escapeHtml(formatDateTime(order.Fecha_Pago))}</span>
+          </div>
+        ` : ""}
       </div>
 
       ${currencyHighlightHtml}
@@ -2890,7 +3192,16 @@
     };
 
     state.pedidos.forEach((p) => {
-      // Regla clave: toda reserva futura va EXCLUSIVAMENTE a "Reservas"
+      // Regla estricta: el armador NUNCA ve pre-órdenes sin pago confirmado
+      if (soloTaller && !isOfficialComanda(p)) return;
+
+      // Pre-órdenes sin pagar (incluso futuras) permanecen en Por Pagar para turka hasta confirmar pago
+      if (p.estado === "por_pagar") {
+        counts.por_pagar += 1;
+        return;
+      }
+
+      // Reservas futuras PAGADAS van EXCLUSIVAMENTE a "Reservas" / "Reservas Pagadas"
       if (isFutureReservation(p)) {
         counts.reservas += 1;
         return;
@@ -2911,7 +3222,7 @@
     els.countEntregado.textContent = counts.entregado;
     els.countReservas.textContent = counts.reservas;
 
-    // Badges de la barra inferior (solo trabajo de HOY)
+    // Badges de la barra inferior (solo trabajo oficial / de HOY)
     const pendientesTaller = soloTaller ? counts.en_armado : (counts.por_pagar + counts.en_armado);
     els.navBadgeTaller.textContent = pendientesTaller;
     els.navBadgeTaller.classList.toggle("d-none", pendientesTaller === 0);
@@ -2925,12 +3236,15 @@
     }
 
     let filtered = [];
-    if (state.tallerFilter === "reservas") {
+    if (state.tallerFilter === "por_pagar") {
+      filtered = soloTaller ? [] : state.pedidos.filter((p) => p.estado === "por_pagar");
+    } else if (state.tallerFilter === "reservas") {
       filtered = state.pedidos
-        .filter((p) => isFutureReservation(p))
+        .filter((p) => isOfficialComanda(p) && isFutureReservation(p))
         .sort((a, b) => String(a.Fecha_Entrega || "").localeCompare(String(b.Fecha_Entrega || "")));
     } else {
       filtered = state.pedidos.filter((p) => {
+        if (soloTaller && !isOfficialComanda(p)) return false;
         if (isFutureReservation(p)) return false;
         if (p.estado !== state.tallerFilter) return false;
         if (soloTaller && p.estado === "entregado") {
@@ -3061,16 +3375,18 @@
            </div>`
         : "";
 
-      // Tarjeta simplificada y visual para el armador: foto grande principal + extras + nota (o Sin nota) + Listo para Envío
+      const comandaLabel = order.Numero_Comanda || `PRE-ORDEN #${order.id}`;
+
+      // Tarjeta simplificada y visual para el armador: foto grande principal + Comanda Oficial CMD-XXX + extras + nota (o Sin nota) + Listo para Envío
       if (soloTaller) {
         return `
           <article class="taller-card armador-focus">
             ${futureBannerHtml}
-            <div class="taller-photo-wrap" ${order.foto_referencia ? `data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Armado — #${escapeAttr(order.id)}"` : ""}>
+            <div class="taller-photo-wrap" ${order.foto_referencia ? `data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Comanda ${escapeAttr(comandaLabel)}"` : ""}>
               ${photoHtml}
               <div class="photo-badges-top">
-                <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(isFuture ? "Reserva" : meta.label)}</span>
-                <span class="badge-origen ${origenClass}">#${escapeHtml(order.id)}</span>
+                <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(isFuture ? "Reserva Pagada" : meta.label)}</span>
+                <span class="badge-comanda-oficial">${escapeHtml(comandaLabel)}</span>
               </div>
             </div>
 
@@ -3091,9 +3407,9 @@
           <div class="taller-photo-wrap" ${order.foto_referencia ? `data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Referencia — ${escapeAttr(order.cliente)}"` : ""}>
             ${photoHtml}
             <div class="photo-badges-top">
-              <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(isFuture ? "Reserva" : meta.label)}</span>
-              <span class="badge-origen ${origenClass}">
-                <i class="bi ${origenIcon} me-1"></i>${escapeHtml(order.origen)}
+              <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(order.estado === "por_pagar" ? "⏳ PRE-ORDEN" : isFuture ? "Reserva Pagada" : meta.label)}</span>
+              <span class="${order.Numero_Comanda ? "badge-comanda-oficial" : "badge-origen " + origenClass}">
+                ${order.Numero_Comanda ? escapeHtml(order.Numero_Comanda) : `<i class="bi ${origenIcon} me-1"></i>${escapeHtml(order.origen)}`}
               </span>
             </div>
           </div>
@@ -3103,7 +3419,7 @@
             <div class="taller-meta-top">
               <div>
                 <h3 class="taller-cliente">${escapeHtml(order.cliente)}</h3>
-                <div class="small text-muted">#${escapeHtml(order.id)} • ${formatTime(order.fecha_iso)} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}${order.Metodo_Pago ? ` • ${escapeHtml(order.Metodo_Pago)}` : ""}</div>
+                <div class="small text-muted">${escapeHtml(comandaLabel)} • ${formatTime(order.fecha_iso)} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}${order.Metodo_Pago ? ` • ${escapeHtml(order.Metodo_Pago)}` : ""}</div>
               </div>
               ${showPrices ? `<div class="taller-precio">${formatMoney(order.total)}</div>` : ""}
             </div>
@@ -3155,6 +3471,12 @@
     const order = state.pedidos.find((p) => p.id === orderId);
     if (!order) return;
 
+    // Confirmar pago desde Taller -> genera Comanda Oficial CMD-XXX y abre la Carta
+    if (order.estado === "por_pagar") {
+      await confirmPaymentAndGenerateComanda(orderId);
+      return;
+    }
+
     if (isFutureReservation(order)) {
       showToast("Esta reserva es para una fecha futura y aún no entra a despacho hoy", "warning");
       return;
@@ -3204,7 +3526,7 @@
      VISTA 3: REPARTO Y ENTREGAS (SOLO PEDIDOS EN CAMINO DE HOY)
      ========================================================================== */
   function renderReparto() {
-    const enRuta = state.pedidos.filter((p) => p.estado === "en_camino" && !isFutureReservation(p));
+    const enRuta = state.pedidos.filter((p) => isOfficialComanda(p) && p.estado === "en_camino" && !isFutureReservation(p));
     els.repartoTotalBadge.textContent = `${enRuta.length} en ruta`;
 
     if (enRuta.length === 0) {
@@ -3251,7 +3573,7 @@
               ${reservaBadge}
               <div class="d-flex justify-content-between align-items-start gap-2">
                 <h3 class="h6 fw-bold mb-1">${escapeHtml(order.cliente)}</h3>
-                <span class="badge rounded-pill text-bg-light border text-dark">#${escapeHtml(order.id)}</span>
+                <span class="badge-comanda-oficial">${escapeHtml(order.Numero_Comanda || order.id)}</span>
               </div>
               ${receptorLine}
               <div class="small fw-semibold text-secondary mb-1">${escapeHtml(productos)}</div>
@@ -3712,6 +4034,7 @@
   }
 
   function renderAllViews() {
+    renderPendientesPago();
     renderTaller();
     renderReparto();
     renderInventario();
@@ -3728,6 +4051,17 @@
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           state.pedidos = parsed;
+          // Migración automática: pedidos ya pagados de versiones previas reciben CMD-XXX oficial
+          let migrated = false;
+          state.pedidos.forEach((p) => {
+            if (p.estado && p.estado !== "por_pagar" && !p.Numero_Comanda) {
+              p.Numero_Comanda = getNextComandaNumber();
+              p.Estado_Pago = p.Estado_Pago || p.estado_pago || "pagado_total";
+              p.Fecha_Pago = p.Fecha_Pago || p.fecha_iso || new Date().toISOString();
+              migrated = true;
+            }
+          });
+          if (migrated) saveLocalOrders();
           return;
         }
       }
@@ -3735,7 +4069,7 @@
       console.warn("Error leyendo LocalStorage:", err);
     }
 
-    // Si está en Modo Demo y vacío por primera vez, precargar 3 pedidos de ejemplo
+    // Si está en Modo Demo y vacío por primera vez, precargar pedidos de ejemplo (1 Pre-Orden + 3 Comandas Oficiales)
     if (IS_DEMO) {
       state.pedidos = createDemoOrders();
       saveLocalOrders();
@@ -3794,6 +4128,10 @@
         Abono: order.Abono,
         Saldo_Pendiente: order.Saldo_Pendiente,
         estado_pago: order.estado_pago || "",
+        Estado_Pago: order.Estado_Pago || order.estado_pago || "",
+        Numero_Comanda: order.Numero_Comanda || "",
+        Fecha_Pago: order.Fecha_Pago || "",
+        comprobante_pago_base64: order.Comprobante_Pago && order.Comprobante_Pago.startsWith("data:image") ? order.Comprobante_Pago : "",
         foto_entrega_base64: order.foto_entrega && order.foto_entrega.startsWith("data:image") ? order.foto_entrega : ""
       };
 
@@ -4020,12 +4358,16 @@
     }
   }
 
-  function generateOrderId() {
+  function generatePreOrderId() {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
     const rand = Math.floor(10 + Math.random() * 89);
-    return `TK-${hh}${mm}${rand}`;
+    return `PRE-${hh}${mm}${rand}`;
+  }
+
+  function generateOrderId() {
+    return generatePreOrderId();
   }
 
   function formatMoney(value) {
@@ -4155,7 +4497,11 @@
     const inTwoDaysYmd = getFutureYMD(2);
     return [
       {
-        id: "TK-101",
+        id: "PRE-101",
+        Numero_Comanda: "",
+        Estado_Pago: "por_pagar",
+        Fecha_Pago: "",
+        Comprobante_Pago: "",
         fecha_iso: new Date(now - 1000 * 60 * 12).toISOString(),
         cliente: "Andrea Morales",
         telefono: "0998123456",
@@ -4181,7 +4527,11 @@
         sincronizado: true
       },
       {
-        id: "TK-102",
+        id: "CMD-101",
+        Numero_Comanda: "CMD-101",
+        Estado_Pago: "pagado_total",
+        Fecha_Pago: new Date(now - 1000 * 60 * 30).toISOString(),
+        Comprobante_Pago: "",
         fecha_iso: new Date(now - 1000 * 60 * 35).toISOString(),
         cliente: "Carlos Mendoza",
         telefono: "0987654321",
@@ -4204,7 +4554,11 @@
         sincronizado: true
       },
       {
-        id: "TK-103",
+        id: "CMD-102",
+        Numero_Comanda: "CMD-102",
+        Estado_Pago: "pagado_total",
+        Fecha_Pago: new Date(now - 1000 * 60 * 50).toISOString(),
+        Comprobante_Pago: "",
         fecha_iso: new Date(now - 1000 * 60 * 55).toISOString(),
         cliente: "Lucía Vega",
         telefono: "0994455667",
@@ -4227,7 +4581,11 @@
         sincronizado: true
       },
       {
-        id: "TK-104",
+        id: "CMD-103",
+        Numero_Comanda: "CMD-103",
+        Estado_Pago: "abono",
+        Fecha_Pago: new Date(now - 1000 * 60 * 4).toISOString(),
+        Comprobante_Pago: "",
         fecha_iso: new Date(now - 1000 * 60 * 5).toISOString(),
         cliente: "Fernanda Salazar",
         telefono: "0993344556",
