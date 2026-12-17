@@ -1,7 +1,7 @@
 {
   "name": "TURKA Pedidos",
   "short_name": "TURKA Pedidos",
-  "description": "Sistema móvil de gestión de pedidos para Florería TURKA",
+  "description": "Sistema móvil de gestión de pedidos para Florería TURKA Flowers",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -11,21 +11,27 @@
   "lang": "es",
   "icons": [
     {
-      "src": "./icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "./icons/icon-512.png",
+      "src": "./logo.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

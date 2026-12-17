@@ -1,10 +1,11 @@
-const CACHE_NAME = "turka-pedidos-v5";
+const CACHE_NAME = "turka-pedidos-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=5",
-  "./config.js?v=5",
-  "./app.js?v=5",
+  "./logo.png",
+  "./styles.css?v=6",
+  "./config.js?v=6",
+  "./app.js?v=6",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/icon-192.png",

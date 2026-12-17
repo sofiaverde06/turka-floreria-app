@@ -43,9 +43,13 @@ html, body {
   padding: 0;
   background-color: var(--bg-page);
   color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+}
+
+body, button, input, select, textarea, .btn, .form-control, .form-select, .card, .modal, .turka-card, .bottom-nav {
+  font-family: 'Poppins', sans-serif !important;
 }
 
 /* ---------- Encabezado Superior Fijo ---------- */
@@ -78,6 +82,18 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.header-logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(219, 39, 119, 0.18);
+  border: 2px solid #FBCFE8;
+  background: #FCE7F3;
 }
 
 .brand-mark {
@@ -617,26 +633,25 @@ html, body {
   border: 2px solid var(--border-soft);
   background: #FFFFFF;
   border-radius: 14px;
-  padding: 10px 12px;
-  min-height: 52px;
+  padding: 9px 10px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-weight: 800;
-  font-size: 0.88rem;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 0.8rem;
   color: var(--text-main);
   transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.sem-pill:active {
-  transform: scale(0.97);
+  min-width: 0;
 }
 
 .sem-text {
   flex: 1;
   text-align: left;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sem-count {
@@ -1320,34 +1335,32 @@ html, body {
 
 .login-brand {
   text-align: center;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
-.login-brand-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, var(--brand-green-dark), var(--brand-green));
-  color: #FFFFFF;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.35rem;
-  box-shadow: 0 6px 16px rgba(21, 128, 61, 0.25);
-  margin-bottom: 4px;
+.login-logo-img {
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto 6px;
+  box-shadow: 0 10px 26px rgba(219, 39, 119, 0.22);
+  border: 3px solid #FFFFFF;
+  background: #FCE7F3;
 }
 
 .login-brand-name {
-  font-size: 1.4rem;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   margin: 0;
   color: var(--text-main);
 }
 
 .login-brand-sub {
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
@@ -1933,11 +1946,13 @@ html, body {
   background: #FFFFFF;
   color: var(--text-muted);
   border-radius: 12px;
-  padding: 9px 4px;
-  font-size: 0.78rem;
-  font-weight: 800;
+  padding: 8px 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
   text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .inv-cat-pill.active {
