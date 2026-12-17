@@ -16,6 +16,44 @@ window.TURKA_CONFIG = {
   CURRENCY: "$",
   LOCAL_STORAGE_KEY: "turka_floreria_pedidos_v1",
   LAST_SYNC_KEY: "turka_floreria_last_sync_v1",
+  SESSION_STORAGE_KEY: "turka_floreria_session_v1",
+
+  // Usuarios y roles (también validados en la hoja "Usuarios" de Google Sheets si API_URL está activa)
+  USUARIOS: [
+    {
+      usuario: "turka",
+      etiqueta: "Atención al cliente",
+      rol: "admin",
+      rolTexto: "Atención al cliente y Admin",
+      pin: "1111",
+      icono: "bi-shop-window",
+      vistasPermitidas: ["caja", "taller", "reparto", "cierre"],
+      vistaInicial: "caja",
+      mostrarPrecios: true
+    },
+    {
+      usuario: "armador",
+      etiqueta: "Taller",
+      rol: "taller",
+      rolTexto: "Florista / Taller",
+      pin: "2222",
+      icono: "bi-flower1",
+      vistasPermitidas: ["taller"],
+      vistaInicial: "taller",
+      mostrarPrecios: false
+    },
+    {
+      usuario: "delivery",
+      etiqueta: "Reparto",
+      rol: "reparto",
+      rolTexto: "Repartidor",
+      pin: "3333",
+      icono: "bi-scooter",
+      vistasPermitidas: ["reparto"],
+      vistaInicial: "reparto",
+      mostrarPrecios: false
+    }
+  ],
 
   // Plantilla de datos bancarios para el resumen copiado a WhatsApp
   BANK_INFO_PLACEHOLDER: [

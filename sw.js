@@ -1,4 +1,4 @@
-const CACHE_NAME = "turka-pedidos-v1";
+const CACHE_NAME = "turka-pedidos-v2";
 const APP_SHELL = [
   "./",
   "./index.html",

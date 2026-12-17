@@ -4,6 +4,20 @@ Sistema web móvil progresivo (**PWA**) diseñado 100% para teléfonos y operaci
 
 ---
 
+## 🔐 Usuarios y Roles (Inicio de Sesión por PIN)
+
+Al abrir la app se muestra un selector táctil de usuario + teclado numérico de 4 dígitos (la sesión queda guardada en `localStorage` y puede cambiarse desde el botón superior derecho):
+
+| Usuario | Rol | PIN inicial | Acceso |
+| --- | --- | --- | --- |
+| `turka` | Atención al cliente y Admin | `1111` | Las 4 pestañas (`Caja`, `Taller`, `Reparto`, `Cierre`). Entra directo a `Caja`. |
+| `armador` | Florista / Taller | `2222` | Solo `Taller` (`En Armado` y `Entregados Hoy`), sin precios visibles y botón único `Listo para Envío`. |
+| `delivery` | Repartidor | `3333` | Solo `Reparto` (`En Camino`) con `Abrir Maps`, `Llamar / WhatsApp` y `Tomar Foto y Entregar`. |
+
+> Los PINes se pueden modificar en [`config.js`](./config.js) y, al conectar Google Sheets, también se validan automáticamente desde la hoja **`Usuarios`** creada por [`backend/Code.gs`](./backend/Code.gs).
+
+---
+
 ## ✨ Vistas y Funcionalidades
 
 1. **Caja Rápida (`Caja`)**

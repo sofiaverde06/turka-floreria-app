@@ -23,6 +23,100 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
+  <section id="loginScreen" class="login-screen" aria-labelledby="loginTitle">
+    <div class="login-container">
+      <div class="login-brand">
+        <span class="login-brand-mark" aria-hidden="true">
+          <i class="bi bi-flower1"></i>
+        </span>
+        <h1 id="loginTitle" class="login-brand-name">TURKA</h1>
+        <p class="login-brand-sub mb-0">Florería • Elige tu usuario e ingresa tu PIN</p>
+      </div>
+
+      <div class="login-card">
+        <div class="login-step-label">1. ¿Quién eres?</div>
+        <div id="loginUserGrid" class="login-user-grid" role="radiogroup" aria-label="Seleccionar usuario">
+          <button type="button" class="login-user-btn active" data-login-user="turka" aria-pressed="true">
+            <span class="lu-icon lu-green"><i class="bi bi-shop-window"></i></span>
+            <span class="lu-info">
+              <strong class="lu-name">turka</strong>
+              <small class="lu-role">Atención al cliente</small>
+            </span>
+            <span class="lu-check"><i class="bi bi-check-circle-fill"></i></span>
+          </button>
+
+          <button type="button" class="login-user-btn" data-login-user="armador" aria-pressed="false">
+            <span class="lu-icon lu-blue"><i class="bi bi-flower1"></i></span>
+            <span class="lu-info">
+              <strong class="lu-name">armador</strong>
+              <small class="lu-role">Taller</small>
+            </span>
+            <span class="lu-check"><i class="bi bi-check-circle-fill"></i></span>
+          </button>
+
+          <button type="button" class="login-user-btn" data-login-user="delivery" aria-pressed="false">
+            <span class="lu-icon lu-purple"><i class="bi bi-scooter"></i></span>
+            <span class="lu-info">
+              <strong class="lu-name">delivery</strong>
+              <small class="lu-role">Reparto</small>
+            </span>
+            <span class="lu-check"><i class="bi bi-check-circle-fill"></i></span>
+          </button>
+        </div>
+
+        <div class="login-step-label mt-3">2. Ingresa tu PIN de 4 dígitos</div>
+
+        <div class="pin-input-wrap">
+          <input
+            id="inputLoginPin"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="4"
+            autocomplete="one-time-code"
+            class="form-control pin-text-input"
+            placeholder="••••"
+            aria-label="PIN de 4 dígitos"
+          >
+          <div id="pinDots" class="pin-dots" aria-hidden="true">
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+          </div>
+        </div>
+
+        <div id="loginError" class="login-error d-none" role="alert"></div>
+
+        <!-- Teclado numérico táctil -->
+        <div class="pin-keypad" aria-label="Teclado numérico para PIN">
+          <button type="button" class="pin-key" data-pin-key="1">1</button>
+          <button type="button" class="pin-key" data-pin-key="2">2</button>
+          <button type="button" class="pin-key" data-pin-key="3">3</button>
+          <button type="button" class="pin-key" data-pin-key="4">4</button>
+          <button type="button" class="pin-key" data-pin-key="5">5</button>
+          <button type="button" class="pin-key" data-pin-key="6">6</button>
+          <button type="button" class="pin-key" data-pin-key="7">7</button>
+          <button type="button" class="pin-key" data-pin-key="8">8</button>
+          <button type="button" class="pin-key" data-pin-key="9">9</button>
+          <button type="button" class="pin-key pin-key-util" data-pin-action="clear" aria-label="Limpiar PIN">C</button>
+          <button type="button" class="pin-key" data-pin-key="0">0</button>
+          <button type="button" class="pin-key pin-key-util" data-pin-action="backspace" aria-label="Borrar último dígito">
+            <i class="bi bi-backspace-fill"></i>
+          </button>
+        </div>
+
+        <button id="btnLoginSubmit" type="button" class="btn-giant-green mt-3">
+          <i class="bi bi-unlock-fill fs-5"></i>
+          <span>Entrar</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== APLICACIÓN PRINCIPAL (AUTENTICADA) ==================== -->
+  <div id="appShell" class="d-none">
   <!-- Encabezado Superior Fijo -->
   <header class="app-header">
     <div class="header-inner">
@@ -32,7 +126,7 @@
         </span>
         <div>
           <h1 class="brand-name mb-0">TURKA</h1>
-          <span class="brand-sub">Florería • Pedidos</span>
+          <span id="headerUserRole" class="brand-sub">Florería • Pedidos</span>
         </div>
       </div>
 
@@ -45,6 +139,10 @@
           <span class="status-dot"></span>
           <span id="statusBadgeText">Modo Demo</span>
         </div>
+        <button id="btnLogout" type="button" class="btn-logout-chip" title="Cerrar sesión / Cambiar usuario" aria-label="Cerrar sesión o cambiar usuario">
+          <span id="headerUserName" class="logout-user">turka</span>
+          <i class="bi bi-box-arrow-right"></i>
+        </button>
       </div>
     </div>
   </header>
@@ -329,7 +427,7 @@
   </main>
 
   <!-- Barra de Navegación Inferior Fija (4 Pestañas Grandes) -->
-  <nav class="bottom-nav" aria-label="Navegación principal">
+  <nav id="bottomNav" class="bottom-nav" aria-label="Navegación principal">
     <button type="button" class="nav-tab active" data-view="caja" aria-current="page">
       <span class="nav-icon-wrap">
         <i class="bi bi-calculator-fill"></i>
@@ -360,6 +458,7 @@
       <span class="nav-label">Cierre</span>
     </button>
   </nav>
+  </div><!-- /#appShell -->
 
   <!-- Modal Lightbox para ampliar fotos -->
   <div class="modal fade" id="photoModal" tabindex="-1" aria-hidden="true">

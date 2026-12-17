@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * TURKA Florería — Backend REST API en Google Apps Script
- * Base de datos: Google Sheets (Hojas "Pedidos" y "Catalogo")
+ * Base de datos: Google Sheets (Hojas "Pedidos", "Catalogo" y "Usuarios")
  * Almacenamiento de fotos: Google Drive (Carpeta "TURKA_Pedidos_Fotos")
  * ============================================================================
  *
@@ -16,6 +16,7 @@
 
 const SHEET_PEDIDOS = "Pedidos";
 const SHEET_CATALOGO = "Catalogo";
+const SHEET_USUARIOS = "Usuarios";
 const DRIVE_FOLDER_NAME = "TURKA_Pedidos_Fotos";
 
 const HEADERS_PEDIDOS = [
@@ -37,10 +38,11 @@ const HEADERS_PEDIDOS = [
 ];
 
 const HEADERS_CATALOGO = ["tipo", "id", "nombre", "precio", "etiqueta", "icono", "activo"];
+const HEADERS_USUARIOS = ["usuario", "rol", "etiqueta", "pin", "activo"];
 
 /**
  * GET: Devuelve los pedidos y el catálogo desde Google Sheets.
- * Parámetros opcionales: ?action=todo | pedidos | catalogo
+ * Parámetros opcionales: ?action=todo | pedidos | catalogo | usuarios
  */
 function doGet(e) {
   try {
@@ -58,6 +60,9 @@ function doGet(e) {
     if (action === "todo" || action === "catalogo") {
       response.catalogo = getCatalogo_();
     }
+    if (action === "usuarios") {
+      response.usuarios = getUsuariosPublicos_();
+    }
 
     return jsonResponse_(response);
   } catch (err) {
@@ -69,8 +74,9 @@ function doGet(e) {
 }
 
 /**
- * POST: Crea un nuevo pedido o actualiza el estado / foto de entrega.
+ * POST: Crea pedido, actualiza estado/foto de entrega o valida inicio de sesión.
  * Acciones soportadas en el JSON recibido:
+ * - { action: "login", usuario: "turka|armador|delivery", pin: "1111" }
  * - { action: "crear_pedido", pedido: { ... } }
  * - { action: "actualizar_estado", id: "TK-...", estado: "en_armado|en_camino|entregado", foto_entrega_base64?: "..." }
  */
@@ -87,6 +93,10 @@ function doPost(e) {
 
     const body = JSON.parse(e.postData.contents);
     const action = body.action || "crear_pedido";
+
+    if (action === "login") {
+      return jsonResponse_(validarLogin_(body.usuario, body.pin));
+    }
 
     if (action === "crear_pedido") {
       const result = crearPedido_(body.pedido || body);
@@ -107,6 +117,73 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ============================================================================
+   LÓGICA DE USUARIOS Y LOGIN (HOJA OPCIONAL "Usuarios")
+   ============================================================================ */
+
+function getUsuariosPublicos_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_USUARIOS);
+  if (!sheet) return [];
+
+  const values = sheet.getDataRange().getValues();
+  const usuarios = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const activo = String(row[4] !== undefined ? row[4] : "SI").toUpperCase();
+    if (!row[0] || activo === "NO" || activo === "FALSE") continue;
+    usuarios.push({
+      usuario: String(row[0]).trim().toLowerCase(),
+      rol: String(row[1] || "").trim().toLowerCase(),
+      etiqueta: String(row[2] || "")
+    });
+  }
+  return usuarios;
+}
+
+function validarLogin_(usuario, pin) {
+  const userKey = String(usuario || "").trim().toLowerCase();
+  const pinStr = String(pin || "").trim();
+  if (!userKey || !pinStr) {
+    return { ok: false, error: "Selecciona un usuario e ingresa el PIN de 4 dígitos." };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_USUARIOS);
+  if (!sheet) {
+    return { ok: false, error: "La hoja Usuarios no está disponible." };
+  }
+
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const rowUser = String(row[0] || "").trim().toLowerCase();
+    const rowRol = String(row[1] || "").trim().toLowerCase();
+    const rowEtiqueta = String(row[2] || "").trim();
+    const rowPin = String(row[3] || "").trim();
+    const rowActivo = String(row[4] !== undefined ? row[4] : "SI").toUpperCase();
+
+    if (rowUser === userKey) {
+      if (rowActivo === "NO" || rowActivo === "FALSE") {
+        return { ok: false, error: "Este usuario está desactivado." };
+      }
+      if (rowPin === pinStr) {
+        return {
+          ok: true,
+          user: {
+            usuario: rowUser,
+            rol: rowRol,
+            etiqueta: rowEtiqueta
+          }
+        };
+      }
+      return { ok: false, error: "PIN incorrecto. Intenta nuevamente." };
+    }
+  }
+
+  return { ok: false, error: "Usuario no encontrado." };
 }
 
 /* ============================================================================
@@ -348,6 +425,22 @@ function ensureSheetsInitialized_() {
       ["entrega", "retiro_tienda", "Retiro en tienda", 0, "", "bi-shop", "SI"]
     ];
     catalogoSheet.getRange(2, 1, defaultCatalogRows.length, HEADERS_CATALOGO.length).setValues(defaultCatalogRows);
+  }
+
+  let usuariosSheet = ss.getSheetByName(SHEET_USUARIOS);
+  if (!usuariosSheet) {
+    usuariosSheet = ss.insertSheet(SHEET_USUARIOS);
+    usuariosSheet.getRange(1, 1, 1, HEADERS_USUARIOS.length).setValues([HEADERS_USUARIOS]).setFontWeight("bold");
+    usuariosSheet.setFrozenRows(1);
+
+    const defaultUserRows = [
+      ["turka", "admin", "Atención al cliente", "1111", "SI"],
+      ["armador", "taller", "Taller", "2222", "SI"],
+      ["delivery", "reparto", "Reparto", "3333", "SI"]
+    ];
+    // Forzar formato texto en columna PIN para preservar ceros iniciales
+    usuariosSheet.getRange(2, 4, defaultUserRows.length, 1).setNumberFormat("@");
+    usuariosSheet.getRange(2, 1, defaultUserRows.length, HEADERS_USUARIOS.length).setValues(defaultUserRows);
   }
 }
 

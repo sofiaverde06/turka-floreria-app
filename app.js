@@ -42,6 +42,8 @@
 
   // Estado reactivo de la aplicación
   const state = {
+    currentUser: null,
+    loginSelectedUser: "turka",
     currentView: "caja",
     tallerFilter: "por_pagar",
     catalogo: structuredCloneFallback(CFG.CATALOGO),
@@ -73,7 +75,7 @@
     updateConnectionBadge();
     renderCajaCatalogo();
     updateCajaLiveSummary();
-    renderAllViews();
+    restoreSessionOrShowLogin();
 
     if (!IS_DEMO) {
       syncWithBackend(false);
@@ -81,6 +83,20 @@
   }
 
   function cacheDom() {
+    // Login y contenedor principal
+    els.loginScreen = document.getElementById("loginScreen");
+    els.appShell = document.getElementById("appShell");
+    els.loginUserBtns = document.querySelectorAll(".login-user-btn");
+    els.inputLoginPin = document.getElementById("inputLoginPin");
+    els.pinDots = document.querySelectorAll("#pinDots .pin-dot");
+    els.loginError = document.getElementById("loginError");
+    els.btnLoginSubmit = document.getElementById("btnLoginSubmit");
+    els.pinKeys = document.querySelectorAll(".pin-key");
+    els.headerUserRole = document.getElementById("headerUserRole");
+    els.headerUserName = document.getElementById("headerUserName");
+    els.btnLogout = document.getElementById("btnLogout");
+    els.bottomNav = document.getElementById("bottomNav");
+
     els.statusBadge = document.getElementById("statusBadge");
     els.statusBadgeText = document.getElementById("statusBadgeText");
     els.btnInstallPwa = document.getElementById("btnInstallPwa");
@@ -145,6 +161,60 @@
   }
 
   function bindEvents() {
+    // Login: selector táctil de usuario
+    els.loginUserBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.loginSelectedUser = btn.dataset.loginUser;
+        els.loginUserBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        hideLoginError();
+      });
+    });
+
+    // Login: input manual de PIN
+    els.inputLoginPin.addEventListener("input", () => {
+      const clean = els.inputLoginPin.value.replace(/\D/g, "").slice(0, 4);
+      els.inputLoginPin.value = clean;
+      updatePinDots(clean.length);
+      hideLoginError();
+    });
+
+    els.inputLoginPin.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleLoginSubmit();
+      }
+    });
+
+    // Login: teclado numérico táctil
+    els.pinKeys.forEach((keyBtn) => {
+      keyBtn.addEventListener("click", () => {
+        const digit = keyBtn.dataset.pinKey;
+        const action = keyBtn.dataset.pinAction;
+        let current = els.inputLoginPin.value.replace(/\D/g, "");
+
+        if (digit !== undefined) {
+          if (current.length < 4) {
+            current += digit;
+          }
+        } else if (action === "backspace") {
+          current = current.slice(0, -1);
+        } else if (action === "clear") {
+          current = "";
+        }
+
+        els.inputLoginPin.value = current;
+        updatePinDots(current.length);
+        hideLoginError();
+      });
+    });
+
+    els.btnLoginSubmit.addEventListener("click", handleLoginSubmit);
+    els.btnLogout.addEventListener("click", handleLogout);
+
     // Navegación inferior
     els.navTabs.forEach((tab) => {
       tab.addEventListener("click", () => switchView(tab.dataset.view));
@@ -184,12 +254,12 @@
     // Filtros semáforo del Taller
     document.querySelectorAll(".sem-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
-        state.tallerFilter = pill.dataset.filter;
-        document.querySelectorAll(".sem-pill").forEach((p) => {
-          const active = p === pill;
-          p.classList.toggle("active", active);
-          p.setAttribute("aria-selected", String(active));
-        });
+        const targetFilter = pill.dataset.filter;
+        if (isArmador() && targetFilter !== "en_armado" && targetFilter !== "entregado") {
+          return;
+        }
+        state.tallerFilter = targetFilter;
+        syncSemaphoreActiveUi();
         renderTaller();
       });
     });
@@ -221,9 +291,214 @@
   }
 
   /* ==========================================================================
+     AUTENTICACIÓN POR USUARIO + PIN Y PERMISOS POR ROL
+     ========================================================================== */
+  function getUserConfig(username) {
+    const key = String(username || "").trim().toLowerCase();
+    return (CFG.USUARIOS || []).find((u) => u.usuario === key) || null;
+  }
+
+  function isArmador() {
+    return Boolean(state.currentUser && state.currentUser.rol === "taller");
+  }
+
+  function isAdmin() {
+    return Boolean(state.currentUser && state.currentUser.rol === "admin");
+  }
+
+  function restoreSessionOrShowLogin() {
+    try {
+      const raw = localStorage.getItem(CFG.SESSION_STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        const profile = saved && getUserConfig(saved.usuario);
+        if (profile) {
+          applyAuthenticatedSession(profile, false);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("No se pudo restaurar la sesión:", err);
+    }
+    showLoginScreen();
+  }
+
+  function showLoginScreen() {
+    state.currentUser = null;
+    els.appShell.classList.add("d-none");
+    els.loginScreen.classList.remove("d-none");
+    els.inputLoginPin.value = "";
+    updatePinDots(0);
+    hideLoginError();
+    window.scrollTo(0, 0);
+  }
+
+  function updatePinDots(length) {
+    els.pinDots.forEach((dot, idx) => {
+      dot.classList.toggle("filled", idx < length);
+    });
+  }
+
+  function showLoginError(message) {
+    els.loginError.textContent = message;
+    els.loginError.classList.remove("d-none");
+  }
+
+  function hideLoginError() {
+    els.loginError.textContent = "";
+    els.loginError.classList.add("d-none");
+  }
+
+  async function handleLoginSubmit() {
+    const selectedUsername = state.loginSelectedUser;
+    const pin = els.inputLoginPin.value.replace(/\D/g, "").trim();
+
+    if (pin.length !== 4) {
+      showLoginError("Ingresa tu PIN de 4 dígitos.");
+      return;
+    }
+
+    const localProfile = getUserConfig(selectedUsername);
+    if (!localProfile) {
+      showLoginError("Usuario no válido.");
+      return;
+    }
+
+    els.btnLoginSubmit.disabled = true;
+
+    try {
+      let authorized = false;
+
+      // Si hay backend conectado en línea, validar primero contra la hoja "Usuarios"
+      if (!IS_DEMO && navigator.onLine) {
+        try {
+          const res = await fetch(CFG.API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "login",
+              usuario: selectedUsername,
+              pin
+            })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            authorized = true;
+          } else if (data && data.error && !String(data.error).includes("Acción no reconocida")) {
+            showLoginError(data.error);
+            els.inputLoginPin.value = "";
+            updatePinDots(0);
+            return;
+          }
+        } catch (err) {
+          console.warn("Validación remota no disponible, usando validación local:", err);
+        }
+      }
+
+      // Validación local (Modo Demo o respaldo si el backend está sin conexión)
+      if (!authorized) {
+        if (String(localProfile.pin) === pin) {
+          authorized = true;
+        } else {
+          showLoginError("PIN incorrecto. Verifica e intenta nuevamente.");
+          els.inputLoginPin.value = "";
+          updatePinDots(0);
+          return;
+        }
+      }
+
+      localStorage.setItem(CFG.SESSION_STORAGE_KEY, JSON.stringify({
+        usuario: localProfile.usuario,
+        rol: localProfile.rol,
+        loginAt: new Date().toISOString()
+      }));
+
+      applyAuthenticatedSession(localProfile, true);
+    } finally {
+      els.btnLoginSubmit.disabled = false;
+    }
+  }
+
+  function applyAuthenticatedSession(profile, showWelcomeToast) {
+    state.currentUser = profile;
+    els.loginScreen.classList.add("d-none");
+    els.appShell.classList.remove("d-none");
+
+    // Encabezado con nombre de usuario y rol
+    els.headerUserName.textContent = profile.usuario;
+    els.headerUserRole.textContent = profile.rolTexto || profile.etiqueta;
+
+    // Mostrar únicamente las pestañas permitidas en la barra inferior
+    const allowed = profile.vistasPermitidas || ["caja"];
+    els.navTabs.forEach((tab) => {
+      const canAccess = allowed.includes(tab.dataset.view);
+      tab.classList.toggle("d-none", !canAccess);
+    });
+    els.bottomNav.classList.toggle("single-tab", allowed.length === 1);
+
+    // Configurar filtros del Taller según rol
+    configureTallerPermissionsForRole();
+
+    // Ir directo a la vista inicial del usuario
+    switchView(profile.vistaInicial || allowed[0]);
+
+    if (showWelcomeToast) {
+      showToast(`Bienvenido, ${profile.usuario} (${profile.etiqueta})`, "success");
+    }
+  }
+
+  function configureTallerPermissionsForRole() {
+    const pills = document.querySelectorAll(".sem-pill");
+    if (isArmador()) {
+      pills.forEach((pill) => {
+        const f = pill.dataset.filter;
+        const visible = f === "en_armado" || f === "entregado";
+        pill.classList.toggle("d-none", !visible);
+        const textEl = pill.querySelector(".sem-text");
+        if (textEl && f === "entregado") {
+          textEl.textContent = "Entregados Hoy";
+        }
+      });
+      state.tallerFilter = "en_armado";
+    } else {
+      pills.forEach((pill) => {
+        pill.classList.remove("d-none");
+        const textEl = pill.querySelector(".sem-text");
+        if (textEl && pill.dataset.filter === "entregado") {
+          textEl.textContent = "Entregados";
+        }
+      });
+      if (!ESTADOS[state.tallerFilter]) {
+        state.tallerFilter = "por_pagar";
+      }
+    }
+    syncSemaphoreActiveUi();
+  }
+
+  function syncSemaphoreActiveUi() {
+    document.querySelectorAll(".sem-pill").forEach((p) => {
+      const active = p.dataset.filter === state.tallerFilter;
+      p.classList.toggle("active", active);
+      p.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  function handleLogout() {
+    localStorage.removeItem(CFG.SESSION_STORAGE_KEY);
+    showLoginScreen();
+    showToast("Sesión cerrada. Elige otro usuario para entrar.", "info");
+  }
+
+  /* ==========================================================================
      NAVEGACIÓN Y ESTADO DE CONEXIÓN
      ========================================================================== */
   function switchView(viewName) {
+    if (state.currentUser && Array.isArray(state.currentUser.vistasPermitidas)) {
+      if (!state.currentUser.vistasPermitidas.includes(viewName)) {
+        viewName = state.currentUser.vistaInicial || state.currentUser.vistasPermitidas[0];
+      }
+    }
+
     state.currentView = viewName;
     els.views.forEach((v) => v.classList.toggle("active", v.id === `view-${viewName}`));
     els.navTabs.forEach((t) => {
@@ -562,6 +837,10 @@
      VISTA 2: PIZARRA VISUAL DE TALLER
      ========================================================================== */
   function renderTaller() {
+    const soloTaller = isArmador();
+    const showPrices = !state.currentUser || state.currentUser.mostrarPrecios !== false;
+    const hoy = new Date();
+
     const counts = {
       por_pagar: 0,
       en_armado: 0,
@@ -570,7 +849,14 @@
     };
 
     state.pedidos.forEach((p) => {
-      if (counts[p.estado] !== undefined) counts[p.estado] += 1;
+      if (counts[p.estado] === undefined) return;
+      if (soloTaller && p.estado === "entregado") {
+        if (isSameLocalDay(p.fecha_entrega || p.fecha_iso, hoy)) {
+          counts.entregado += 1;
+        }
+        return;
+      }
+      counts[p.estado] += 1;
     });
 
     els.countPorPagar.textContent = counts.por_pagar;
@@ -579,20 +865,34 @@
     els.countEntregado.textContent = counts.entregado;
 
     // Badges de la barra inferior
-    const pendientesTaller = counts.por_pagar + counts.en_armado;
+    const pendientesTaller = soloTaller ? counts.en_armado : (counts.por_pagar + counts.en_armado);
     els.navBadgeTaller.textContent = pendientesTaller;
     els.navBadgeTaller.classList.toggle("d-none", pendientesTaller === 0);
 
     els.navBadgeReparto.textContent = counts.en_camino;
     els.navBadgeReparto.classList.toggle("d-none", counts.en_camino === 0);
 
-    const filtered = state.pedidos.filter((p) => p.estado === state.tallerFilter);
+    if (soloTaller && state.tallerFilter !== "en_armado" && state.tallerFilter !== "entregado") {
+      state.tallerFilter = "en_armado";
+      syncSemaphoreActiveUi();
+    }
+
+    const filtered = state.pedidos.filter((p) => {
+      if (p.estado !== state.tallerFilter) return false;
+      if (soloTaller && p.estado === "entregado") {
+        return isSameLocalDay(p.fecha_entrega || p.fecha_iso, hoy);
+      }
+      return true;
+    });
 
     if (filtered.length === 0) {
+      const emptyLabel = soloTaller && state.tallerFilter === "entregado"
+        ? "Entregados Hoy"
+        : ESTADOS[state.tallerFilter].label;
       els.tallerList.innerHTML = `
         <div class="empty-state">
           <i class="bi bi-flower2"></i>
-          <h3>Sin pedidos en "${escapeHtml(ESTADOS[state.tallerFilter].label)}"</h3>
+          <h3>Sin pedidos en "${escapeHtml(emptyLabel)}"</h3>
           <p class="mb-0 small">Cuando ingresen o avancen pedidos aparecerán aquí automáticamente.</p>
         </div>
       `;
@@ -622,14 +922,14 @@
         : "";
 
       let actionHtml = "";
-      if (meta.next) {
+      if (meta.next && (!soloTaller || order.estado === "en_armado")) {
         actionHtml = `
           <button type="button" class="btn-stage-action ${meta.btnClass}" data-advance-id="${escapeAttr(order.id)}">
             <i class="bi ${meta.btnIcon} fs-5"></i>
             <span>${escapeHtml(meta.btnText)}</span>
           </button>
         `;
-      } else {
+      } else if (order.estado === "entregado") {
         actionHtml = `
           <div class="delivered-done-banner">
             <div>
@@ -663,7 +963,7 @@
                 <h3 class="taller-cliente">${escapeHtml(order.cliente)}</h3>
                 <div class="small text-muted">#${escapeHtml(order.id)} • ${formatTime(order.fecha_iso)} • ${escapeHtml(order.entrega ? order.entrega.nombre : "")}</div>
               </div>
-              <div class="taller-precio">${formatMoney(order.total)}</div>
+              ${showPrices ? `<div class="taller-precio">${formatMoney(order.total)}</div>` : ""}
             </div>
 
             <div class="taller-productos">${escapeHtml(productosTexto)}</div>
@@ -692,6 +992,11 @@
   async function advanceOrderStage(orderId) {
     const order = state.pedidos.find((p) => p.id === orderId);
     if (!order) return;
+
+    if (isArmador() && order.estado !== "en_armado") {
+      showToast("Solo puedes marcar pedidos En Armado como Listos para Envío", "warning");
+      return;
+    }
 
     const currentMeta = ESTADOS[order.estado];
     if (!currentMeta || !currentMeta.next) return;
