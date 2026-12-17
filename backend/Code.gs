@@ -34,7 +34,13 @@ const HEADERS_PEDIDOS = [
   "estado",
   "foto_referencia_url",
   "foto_entrega_url",
-  "fecha_entrega"
+  "fecha_entrega_real",
+  "Fecha_Entrega",
+  "Hora_Entrega",
+  "Abono",
+  "Saldo_Pendiente",
+  "es_reserva",
+  "estado_pago"
 ];
 
 const HEADERS_CATALOGO = ["tipo", "id", "nombre", "precio", "etiqueta", "icono", "activo"];
@@ -74,11 +80,11 @@ function doGet(e) {
 }
 
 /**
- * POST: Crea pedido, actualiza estado/foto de entrega o valida inicio de sesión.
+ * POST: Crea pedido, actualiza estado/pago/foto de entrega o valida inicio de sesión.
  * Acciones soportadas en el JSON recibido:
  * - { action: "login", usuario: "turka|armador|delivery", pin: "1111" }
  * - { action: "crear_pedido", pedido: { ... } }
- * - { action: "actualizar_estado", id: "TK-...", estado: "en_armado|en_camino|entregado", foto_entrega_base64?: "..." }
+ * - { action: "actualizar_estado", id: "TK-...", estado: "...", abono?: N, saldo_pendiente?: N, estado_pago?: "...", foto_entrega_base64?: "..." }
  */
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -187,7 +193,7 @@ function validarLogin_(usuario, pin) {
 }
 
 /* ============================================================================
-   LÓGICA DE PEDIDOS
+   LÓGICA DE PEDIDOS Y RESERVAS
    ============================================================================ */
 
 function getPedidos_() {
@@ -200,6 +206,12 @@ function getPedidos_() {
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
     if (!row[0]) continue;
+    const total = Number(row[10]) || 0;
+    const abono = row[17] !== "" && row[17] !== undefined ? Number(row[17]) : 0;
+    const saldo = row[18] !== "" && row[18] !== undefined ? Number(row[18]) : Math.max(0, total - abono);
+    const fechaProg = formatSheetDateYmd_(row[15]);
+    const esReserva = String(row[19] || "").toUpperCase() === "SI" || row[19] === true;
+
     pedidos.push({
       id: String(row[0]),
       fecha_iso: String(row[1] || ""),
@@ -211,11 +223,17 @@ function getPedidos_() {
       arreglos: safeJsonParse_(row[7], []),
       extras: safeJsonParse_(row[8], []),
       entrega: safeJsonParse_(row[9], { id: "retiro_tienda", nombre: "Retiro en tienda", precio: 0 }),
-      total: Number(row[10]) || 0,
+      total: total,
       estado: String(row[11] || "por_pagar"),
       foto_referencia: String(row[12] || ""),
       foto_entrega: String(row[13] || ""),
       fecha_entrega: String(row[14] || ""),
+      Fecha_Entrega: fechaProg,
+      Hora_Entrega: String(row[16] || ""),
+      Abono: abono,
+      Saldo_Pendiente: saldo,
+      es_reserva: esReserva,
+      estado_pago: String(row[20] || (saldo === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar")),
       sincronizado: true
     });
   }
@@ -238,6 +256,9 @@ function crearPedido_(pedido) {
       id: id,
       estado: pedido.estado || "por_pagar",
       fecha_entrega: pedido.fecha_entrega || "",
+      Abono: pedido.Abono,
+      Saldo_Pendiente: pedido.Saldo_Pendiente,
+      estado_pago: pedido.estado_pago,
       foto_entrega_base64: pedido.foto_entrega && String(pedido.foto_entrega).indexOf("data:image") === 0 ? pedido.foto_entrega : ""
     });
   }
@@ -250,6 +271,12 @@ function crearPedido_(pedido) {
     fotoRefUrl = String(rawFotoRef);
   }
 
+  const total = Number(pedido.total) || 0;
+  const abono = Number(pedido.Abono !== undefined ? pedido.Abono : 0) || 0;
+  const saldoPendiente = pedido.Saldo_Pendiente !== undefined
+    ? Number(pedido.Saldo_Pendiente)
+    : Math.max(0, total - abono);
+
   const row = [
     id,
     fechaIso,
@@ -261,11 +288,17 @@ function crearPedido_(pedido) {
     JSON.stringify(pedido.arreglos || []),
     JSON.stringify(pedido.extras || []),
     JSON.stringify(pedido.entrega || {}),
-    Number(pedido.total) || 0,
+    total,
     pedido.estado || "por_pagar",
     fotoRefUrl,
     "",
-    ""
+    "",
+    String(pedido.Fecha_Entrega || ""),
+    String(pedido.Hora_Entrega || ""),
+    abono,
+    saldoPendiente,
+    pedido.es_reserva ? "SI" : "NO",
+    String(pedido.estado_pago || (saldoPendiente === 0 ? "pagado_total" : abono > 0 ? "abono" : "por_pagar"))
   ];
 
   sheet.appendRow(row);
@@ -302,6 +335,16 @@ function actualizarEstado_(payload) {
     sheet.getRange(rowIndex, 15).setValue(payload.fecha_entrega || new Date().toISOString());
   }
 
+  if (payload.Abono !== undefined) {
+    sheet.getRange(rowIndex, 18).setValue(Number(payload.Abono) || 0);
+  }
+  if (payload.Saldo_Pendiente !== undefined) {
+    sheet.getRange(rowIndex, 19).setValue(Number(payload.Saldo_Pendiente) || 0);
+  }
+  if (payload.estado_pago) {
+    sheet.getRange(rowIndex, 21).setValue(String(payload.estado_pago));
+  }
+
   return {
     ok: true,
     id: id,
@@ -320,6 +363,15 @@ function findRowByOrderId_(sheet, id) {
     }
   }
   return -1;
+}
+
+function formatSheetDateYmd_(val) {
+  if (!val) return "";
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const tz = Session.getScriptTimeZone();
+    return Utilities.formatDate(val, tz, "yyyy-MM-dd");
+  }
+  return String(val).slice(0, 10);
 }
 
 /* ============================================================================
@@ -404,6 +456,9 @@ function ensureSheetsInitialized_() {
     pedidosSheet = ss.insertSheet(SHEET_PEDIDOS);
     pedidosSheet.getRange(1, 1, 1, HEADERS_PEDIDOS.length).setValues([HEADERS_PEDIDOS]).setFontWeight("bold");
     pedidosSheet.setFrozenRows(1);
+  } else if (pedidosSheet.getLastColumn() < HEADERS_PEDIDOS.length) {
+    // Agregar nuevas columnas de Reservas en hojas existentes sin perder datos
+    pedidosSheet.getRange(1, 1, 1, HEADERS_PEDIDOS.length).setValues([HEADERS_PEDIDOS]).setFontWeight("bold");
   }
 
   let catalogoSheet = ss.getSheetByName(SHEET_CATALOGO);

@@ -50,6 +50,11 @@
     pedidos: [],
     // Carrito actual en Caja Rápida
     caja: {
+      tipoProgramacion: "hoy", // "hoy" | "reserva"
+      fechaEntrega: "",
+      horaEntrega: "Mañana",
+      estadoPago: "pagado_total", // "pagado_total" | "abono" | "por_pagar"
+      montoAbono: 0,
       arreglos: {}, // { id: cantidad }
       extras: new Set(),
       entregaId: "delivery_centro",
@@ -69,6 +74,7 @@
 
   function init() {
     cacheDom();
+    initReservationDateInput();
     loadLocalOrders();
     bindEvents();
     registerServiceWorker();
@@ -102,6 +108,15 @@
     els.btnInstallPwa = document.getElementById("btnInstallPwa");
 
     // Caja
+    els.scheduleBtns = document.querySelectorAll(".schedule-btn");
+    els.reservaPanel = document.getElementById("reservaPanel");
+    els.inputFechaReserva = document.getElementById("inputFechaReserva");
+    els.slotBtns = document.querySelectorAll(".slot-btn");
+    els.paystateBtns = document.querySelectorAll(".paystate-btn");
+    els.abonoInputWrap = document.getElementById("abonoInputWrap");
+    els.inputMontoAbono = document.getElementById("inputMontoAbono");
+    els.btnAbono50 = document.getElementById("btnAbono50");
+    els.cajaSaldoPendiente = document.getElementById("cajaSaldoPendiente");
     els.gridArreglos = document.getElementById("gridArreglos");
     els.gridExtras = document.getElementById("gridExtras");
     els.gridEntregas = document.getElementById("gridEntregas");
@@ -127,6 +142,7 @@
     els.countEnArmado = document.getElementById("count-en_armado");
     els.countEnCamino = document.getElementById("count-en_camino");
     els.countEntregado = document.getElementById("count-entregado");
+    els.countReservas = document.getElementById("count-reservas");
 
     // Reparto
     els.repartoList = document.getElementById("repartoList");
@@ -138,6 +154,9 @@
     els.kpiVendido = document.getElementById("kpiVendido");
     els.kpiPorCobrar = document.getElementById("kpiPorCobrar");
     els.kpiPedidos = document.getElementById("kpiPedidos");
+    els.cierreReservasCount = document.getElementById("cierreReservasCount");
+    els.cierreReservasAbonos = document.getElementById("cierreReservasAbonos");
+    els.cierreReservasSaldos = document.getElementById("cierreReservasSaldos");
     els.compWhatsappMeta = document.getElementById("compWhatsappMeta");
     els.compCatalogoMeta = document.getElementById("compCatalogoMeta");
     els.barWhatsapp = document.getElementById("barWhatsapp");
@@ -220,6 +239,51 @@
       tab.addEventListener("click", () => switchView(tab.dataset.view));
     });
 
+    // Selector Para Hoy vs Reserva (Fecha futura)
+    els.scheduleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.tipoProgramacion = btn.dataset.schedule;
+        syncReservationFormUi();
+        updateCajaLiveSummary();
+      });
+    });
+
+    els.inputFechaReserva.addEventListener("change", () => {
+      state.caja.fechaEntrega = els.inputFechaReserva.value;
+    });
+
+    els.slotBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.horaEntrega = btn.dataset.hora;
+        els.slotBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+      });
+    });
+
+    els.paystateBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.caja.estadoPago = btn.dataset.paystate;
+        syncReservationFormUi();
+        updateCajaLiveSummary();
+      });
+    });
+
+    els.inputMontoAbono.addEventListener("input", () => {
+      state.caja.montoAbono = Math.max(0, Number(els.inputMontoAbono.value) || 0);
+      updateCajaLiveSummary();
+    });
+
+    els.btnAbono50.addEventListener("click", () => {
+      const { total } = calculateCajaTotals();
+      const half = Math.round((total / 2) * 100) / 100;
+      state.caja.montoAbono = half;
+      els.inputMontoAbono.value = half > 0 ? String(half) : "";
+      updateCajaLiveSummary();
+    });
+
     // Limpiar Caja
     els.btnLimpiarCaja.addEventListener("click", () => {
       resetCajaForm();
@@ -255,7 +319,7 @@
     document.querySelectorAll(".sem-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
         const targetFilter = pill.dataset.filter;
-        if (isArmador() && targetFilter !== "en_armado" && targetFilter !== "entregado") {
+        if (isArmador() && targetFilter !== "en_armado" && targetFilter !== "entregado" && targetFilter !== "reservas") {
           return;
         }
         state.tallerFilter = targetFilter;
@@ -452,11 +516,14 @@
     if (isArmador()) {
       pills.forEach((pill) => {
         const f = pill.dataset.filter;
-        const visible = f === "en_armado" || f === "entregado";
+        const visible = f === "en_armado" || f === "entregado" || f === "reservas";
         pill.classList.toggle("d-none", !visible);
         const textEl = pill.querySelector(".sem-text");
         if (textEl && f === "entregado") {
           textEl.textContent = "Entregados Hoy";
+        }
+        if (textEl && f === "reservas") {
+          textEl.textContent = "Próximas Reservas";
         }
       });
       state.tallerFilter = "en_armado";
@@ -467,8 +534,11 @@
         if (textEl && pill.dataset.filter === "entregado") {
           textEl.textContent = "Entregados";
         }
+        if (textEl && pill.dataset.filter === "reservas") {
+          textEl.textContent = "Reservas";
+        }
       });
-      if (!ESTADOS[state.tallerFilter]) {
+      if (!ESTADOS[state.tallerFilter] && state.tallerFilter !== "reservas") {
         state.tallerFilter = "por_pagar";
       }
     }
@@ -540,8 +610,53 @@
   }
 
   /* ==========================================================================
-     VISTA 1: CAJA RÁPIDA
+     VISTA 1: CAJA RÁPIDA (INCLUYE RESERVAS CON FECHA Y ABONO)
      ========================================================================== */
+  function initReservationDateInput() {
+    const tomorrow = getTomorrowYMD();
+    els.inputFechaReserva.min = tomorrow;
+    if (!els.inputFechaReserva.value || els.inputFechaReserva.value <= getLocalYMD()) {
+      els.inputFechaReserva.value = tomorrow;
+    }
+    state.caja.fechaEntrega = els.inputFechaReserva.value;
+    syncReservationFormUi();
+  }
+
+  function syncReservationFormUi() {
+    const isReserva = state.caja.tipoProgramacion === "reserva";
+
+    els.scheduleBtns.forEach((b) => {
+      const active = b.dataset.schedule === state.caja.tipoProgramacion;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+
+    els.reservaPanel.classList.toggle("d-none", !isReserva);
+
+    if (isReserva) {
+      const tomorrow = getTomorrowYMD();
+      els.inputFechaReserva.min = tomorrow;
+      if (!els.inputFechaReserva.value || els.inputFechaReserva.value <= getLocalYMD()) {
+        els.inputFechaReserva.value = tomorrow;
+        state.caja.fechaEntrega = tomorrow;
+      }
+    }
+
+    els.slotBtns.forEach((b) => {
+      const active = b.dataset.hora === state.caja.horaEntrega;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+
+    els.paystateBtns.forEach((b) => {
+      const active = b.dataset.paystate === state.caja.estadoPago;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+
+    els.abonoInputWrap.classList.toggle("d-none", !(isReserva && state.caja.estadoPago === "abono"));
+  }
+
   function renderCajaCatalogo() {
     // 1. Arreglos / Promos
     els.gridArreglos.innerHTML = state.catalogo.arreglos.map((item) => {
@@ -672,12 +787,24 @@
     const { itemsArreglos, itemsExtras, entrega, total } = calculateCajaTotals();
     els.cajaTotalMonto.textContent = formatMoney(total);
 
+    // Actualizar saldo pendiente en vivo si es Reserva con Abono
+    if (state.caja.tipoProgramacion === "reserva" && state.caja.estadoPago === "abono") {
+      const abono = Math.min(total, Math.max(0, Number(state.caja.montoAbono) || 0));
+      const saldo = Math.max(0, +(total - abono).toFixed(2));
+      els.cajaSaldoPendiente.textContent = formatMoney(saldo);
+    } else if (els.cajaSaldoPendiente) {
+      els.cajaSaldoPendiente.textContent = formatMoney(0);
+    }
+
     if (itemsArreglos.length === 0 && itemsExtras.length === 0) {
       els.cajaResumenItems.textContent = "Selecciona un arreglo para empezar";
       return;
     }
 
     const parts = [];
+    if (state.caja.tipoProgramacion === "reserva" && state.caja.fechaEntrega) {
+      parts.push(`📅 ${formatHumanDate(state.caja.fechaEntrega)}`);
+    }
     itemsArreglos.forEach((a) => parts.push(a.cantidad > 1 ? `${a.cantidad}x ${a.nombre}` : a.nombre));
     itemsExtras.forEach((e) => parts.push(`+ ${e.nombre}`));
     if (entrega) parts.push(entrega.nombre);
@@ -727,6 +854,48 @@
       return;
     }
 
+    const esReserva = state.caja.tipoProgramacion === "reserva";
+    const todayYmd = getLocalYMD();
+    let fechaProgramada = todayYmd;
+    let horaEntrega = "Hoy";
+    let estadoPago = "por_pagar";
+    let abono = 0;
+    let saldoPendiente = total;
+    let estadoInicial = "por_pagar";
+
+    if (esReserva) {
+      fechaProgramada = els.inputFechaReserva.value || state.caja.fechaEntrega;
+      if (!fechaProgramada || fechaProgramada <= todayYmd) {
+        showToast("Elige una fecha futura (a partir de mañana) para la reserva", "warning");
+        els.inputFechaReserva.focus();
+        return;
+      }
+
+      horaEntrega = state.caja.horaEntrega || "Mañana";
+      estadoPago = state.caja.estadoPago || "pagado_total";
+
+      if (estadoPago === "pagado_total") {
+        abono = total;
+        saldoPendiente = 0;
+        estadoInicial = "en_armado";
+      } else if (estadoPago === "abono") {
+        const rawAbono = Number(els.inputMontoAbono.value) || 0;
+        if (rawAbono <= 0) {
+          showToast("Ingresa el monto del abono recibido", "warning");
+          els.inputMontoAbono.focus();
+          return;
+        }
+        abono = Math.min(total, +rawAbono.toFixed(2));
+        saldoPendiente = Math.max(0, +(total - abono).toFixed(2));
+        estadoPago = saldoPendiente === 0 ? "pagado_total" : "abono";
+        estadoInicial = "en_armado";
+      } else {
+        abono = 0;
+        saldoPendiente = total;
+        estadoInicial = "por_pagar";
+      }
+    }
+
     els.btnGuardarCopiar.disabled = true;
 
     const nowIso = new Date().toISOString();
@@ -744,7 +913,13 @@
       extras: itemsExtras,
       entrega: entrega ? { id: entrega.id, nombre: entrega.nombre, precio: entrega.precio } : { id: "retiro_tienda", nombre: "Retiro en tienda", precio: 0 },
       total,
-      estado: "por_pagar",
+      estado: estadoInicial,
+      es_reserva: esReserva,
+      Fecha_Entrega: fechaProgramada,
+      Hora_Entrega: horaEntrega,
+      Abono: abono,
+      Saldo_Pendiente: saldoPendiente,
+      estado_pago: estadoPago,
       foto_referencia: state.caja.fotoReferenciaBase64 || "",
       foto_entrega: "",
       sincronizado: IS_DEMO
@@ -794,10 +969,34 @@
       lineasProductos.push(`• ${order.entrega.nombre} (${formatMoney(order.entrega.precio)})`);
     }
 
-    return [
-      `🌸 *RESUMEN DE PEDIDO — FLORERÍA ${CFG.BRAND_NAME}* 🌸`,
+    const titulo = order.es_reserva
+      ? `📅 *RESERVA PROGRAMADA — FLORERÍA ${CFG.BRAND_NAME}* 🌸`
+      : `🌸 *RESUMEN DE PEDIDO — FLORERÍA ${CFG.BRAND_NAME}* 🌸`;
+
+    const lineasReserva = [];
+    if (order.es_reserva && order.Fecha_Entrega) {
+      lineasReserva.push(`📅 *Fecha de entrega:* ${formatHumanDate(order.Fecha_Entrega)} (${order.Hora_Entrega || "Mañana"})`);
+    }
+
+    const lineasPago = [`💵 *TOTAL DEL PEDIDO: ${formatMoney(order.total)}*`];
+    if (order.es_reserva) {
+      if ((Number(order.Saldo_Pendiente) || 0) <= 0) {
+        lineasPago.push(`✅ *Estado de pago:* PAGADO TOTAL`);
+      } else if ((Number(order.Abono) || 0) > 0) {
+        lineasPago.push(`✅ *Monto abonado:* ${formatMoney(order.Abono)}`);
+        lineasPago.push(`⚠️ *Saldo pendiente:* ${formatMoney(order.Saldo_Pendiente)}`);
+      } else {
+        lineasPago.push(`⚠️ *Saldo pendiente por pagar:* ${formatMoney(order.Saldo_Pendiente)}`);
+      }
+    }
+
+    const incluirDatosBancarios = !order.es_reserva || (Number(order.Saldo_Pendiente) || 0) > 0;
+
+    const bloques = [
+      titulo,
       `Pedido: *#${order.id}*`,
       `Cliente: *${order.cliente}*`,
+      ...lineasReserva,
       ``,
       `💐 *Detalle:*`,
       ...lineasProductos,
@@ -805,19 +1004,32 @@
       `💌 *Dedicatoria:* "${order.dedicatoria}"`,
       `📍 *Entrega:* ${order.direccion}`,
       ``,
-      `💵 *TOTAL A PAGAR: ${formatMoney(order.total)}*`,
-      ``,
-      CFG.BANK_INFO_PLACEHOLDER
-    ].join("\n");
+      ...lineasPago
+    ];
+
+    if (incluirDatosBancarios) {
+      bloques.push(``, CFG.BANK_INFO_PLACEHOLDER);
+    } else {
+      bloques.push(``, `💐 ¡Gracias por reservar con Florería ${CFG.BRAND_NAME}!`);
+    }
+
+    return bloques.join("\n");
   }
 
   function resetCajaForm() {
+    state.caja.tipoProgramacion = "hoy";
+    state.caja.fechaEntrega = getTomorrowYMD();
+    state.caja.horaEntrega = "Mañana";
+    state.caja.estadoPago = "pagado_total";
+    state.caja.montoAbono = 0;
     state.caja.arreglos = {};
     state.caja.extras.clear();
     state.caja.entregaId = "delivery_centro";
     state.caja.origen = "Estado WhatsApp";
     clearReferencePhoto();
 
+    els.inputFechaReserva.value = state.caja.fechaEntrega;
+    els.inputMontoAbono.value = "";
     els.inputCliente.value = "";
     els.inputTelefono.value = "";
     els.inputDireccion.value = "";
@@ -829,12 +1041,13 @@
       b.setAttribute("aria-pressed", String(isDefault));
     });
 
+    syncReservationFormUi();
     renderCajaCatalogo();
     updateCajaLiveSummary();
   }
 
   /* ==========================================================================
-     VISTA 2: PIZARRA VISUAL DE TALLER
+     VISTA 2: PIZARRA VISUAL DE TALLER (CON SEPARACIÓN ESTRICTA DE RESERVAS)
      ========================================================================== */
   function renderTaller() {
     const soloTaller = isArmador();
@@ -845,10 +1058,16 @@
       por_pagar: 0,
       en_armado: 0,
       en_camino: 0,
-      entregado: 0
+      entregado: 0,
+      reservas: 0
     };
 
     state.pedidos.forEach((p) => {
+      // Regla clave: toda reserva futura va EXCLUSIVAMENTE a "Reservas"
+      if (isFutureReservation(p)) {
+        counts.reservas += 1;
+        return;
+      }
       if (counts[p.estado] === undefined) return;
       if (soloTaller && p.estado === "entregado") {
         if (isSameLocalDay(p.fecha_entrega || p.fecha_iso, hoy)) {
@@ -863,8 +1082,9 @@
     els.countEnArmado.textContent = counts.en_armado;
     els.countEnCamino.textContent = counts.en_camino;
     els.countEntregado.textContent = counts.entregado;
+    els.countReservas.textContent = counts.reservas;
 
-    // Badges de la barra inferior
+    // Badges de la barra inferior (solo trabajo de HOY)
     const pendientesTaller = soloTaller ? counts.en_armado : (counts.por_pagar + counts.en_armado);
     els.navBadgeTaller.textContent = pendientesTaller;
     els.navBadgeTaller.classList.toggle("d-none", pendientesTaller === 0);
@@ -872,26 +1092,34 @@
     els.navBadgeReparto.textContent = counts.en_camino;
     els.navBadgeReparto.classList.toggle("d-none", counts.en_camino === 0);
 
-    if (soloTaller && state.tallerFilter !== "en_armado" && state.tallerFilter !== "entregado") {
+    if (soloTaller && state.tallerFilter !== "en_armado" && state.tallerFilter !== "entregado" && state.tallerFilter !== "reservas") {
       state.tallerFilter = "en_armado";
       syncSemaphoreActiveUi();
     }
 
-    const filtered = state.pedidos.filter((p) => {
-      if (p.estado !== state.tallerFilter) return false;
-      if (soloTaller && p.estado === "entregado") {
-        return isSameLocalDay(p.fecha_entrega || p.fecha_iso, hoy);
-      }
-      return true;
-    });
+    let filtered = [];
+    if (state.tallerFilter === "reservas") {
+      filtered = state.pedidos
+        .filter((p) => isFutureReservation(p))
+        .sort((a, b) => String(a.Fecha_Entrega || "").localeCompare(String(b.Fecha_Entrega || "")));
+    } else {
+      filtered = state.pedidos.filter((p) => {
+        if (isFutureReservation(p)) return false;
+        if (p.estado !== state.tallerFilter) return false;
+        if (soloTaller && p.estado === "entregado") {
+          return isSameLocalDay(p.fecha_entrega || p.fecha_iso, hoy);
+        }
+        return true;
+      });
+    }
 
     if (filtered.length === 0) {
-      const emptyLabel = soloTaller && state.tallerFilter === "entregado"
-        ? "Entregados Hoy"
-        : ESTADOS[state.tallerFilter].label;
+      const emptyLabel = state.tallerFilter === "reservas"
+        ? (soloTaller ? "Próximas Reservas" : "Reservas")
+        : (soloTaller && state.tallerFilter === "entregado" ? "Entregados Hoy" : ESTADOS[state.tallerFilter].label);
       els.tallerList.innerHTML = `
         <div class="empty-state">
-          <i class="bi bi-flower2"></i>
+          <i class="bi bi-calendar2-heart"></i>
           <h3>Sin pedidos en "${escapeHtml(emptyLabel)}"</h3>
           <p class="mb-0 small">Cuando ingresen o avancen pedidos aparecerán aquí automáticamente.</p>
         </div>
@@ -900,9 +1128,12 @@
     }
 
     els.tallerList.innerHTML = filtered.map((order) => {
-      const meta = ESTADOS[order.estado];
+      const isFuture = isFutureReservation(order);
+      const meta = ESTADOS[order.estado] || ESTADOS.por_pagar;
       const origenClass = order.origen === "Estado WhatsApp" ? "origen-whatsapp" : "origen-catalogo";
       const origenIcon = order.origen === "Estado WhatsApp" ? "bi-whatsapp" : "bi-journal-richtext";
+      const saldoPendiente = Number(order.Saldo_Pendiente) || 0;
+      const abono = Number(order.Abono) || 0;
 
       const photoHtml = order.foto_referencia
         ? `<img src="${escapeAttr(order.foto_referencia)}" alt="Referencia ${escapeAttr(order.cliente)}" loading="lazy">`
@@ -921,8 +1152,47 @@
            </div>`
         : "";
 
+      // Banner superior de fecha programada para la pestaña 📅 Reservas
+      const futureBannerHtml = isFuture
+        ? `<div class="reserva-date-banner">
+             <span><i class="bi bi-calendar-event-fill me-1"></i>${escapeHtml(formatHumanDate(order.Fecha_Entrega))} • ${escapeHtml(order.Hora_Entrega || "Mañana")}</span>
+             ${showPrices ? `<span>${saldoPendiente > 0 ? `Saldo: ${formatMoney(saldoPendiente)}` : "Pagado Total ✓"}</span>` : `<span>Reserva futura</span>`}
+           </div>`
+        : "";
+
+      // Etiqueta destacada ES RESERVA cuando ya bajó a la cola del día de hoy
+      const dueReservationTag = (!isFuture && order.es_reserva)
+        ? `<div class="mb-2 d-flex flex-wrap gap-2 align-items-center">
+             <span class="badge-es-reserva"><i class="bi bi-calendar2-check-fill"></i> ES RESERVA • ${escapeHtml(order.Hora_Entrega || "Hoy")}</span>
+           </div>`
+        : "";
+
+      // Alerta de saldo pendiente visible únicamente para turka (admin)
+      let saldoAlertHtml = "";
+      if (isAdmin() && order.es_reserva && saldoPendiente > 0 && order.estado !== "entregado") {
+        saldoAlertHtml = `
+          <div class="saldo-alert-box">
+            <div>
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              Saldo pendiente: <strong>${formatMoney(saldoPendiente)}</strong>
+              ${abono > 0 ? `<div class="small fw-semibold opacity-75">Abonó ${formatMoney(abono)} • Cobrar antes de despachar</div>` : `<div class="small fw-semibold opacity-75">Sin abono • Cobrar antes de despachar</div>`}
+            </div>
+            <button type="button" class="btn-settle-balance" data-settle-id="${escapeAttr(order.id)}">
+              Cobrar Saldo
+            </button>
+          </div>
+        `;
+      }
+
       let actionHtml = "";
-      if (meta.next && (!soloTaller || order.estado === "en_armado")) {
+      if (isFuture) {
+        actionHtml = `
+          <div class="reserva-readonly-note">
+            <i class="bi bi-clock-history me-1"></i>
+            Bajará automáticamente a la cola de <strong>${order.estado === "por_pagar" ? "Por Pagar" : "En Armado"}</strong> el ${escapeHtml(formatHumanDate(order.Fecha_Entrega))}.
+          </div>
+        `;
+      } else if (meta.next && (!soloTaller || order.estado === "en_armado")) {
         actionHtml = `
           <button type="button" class="btn-stage-action ${meta.btnClass}" data-advance-id="${escapeAttr(order.id)}">
             <i class="bi ${meta.btnIcon} fs-5"></i>
@@ -947,10 +1217,11 @@
 
       return `
         <article class="taller-card">
+          ${futureBannerHtml}
           <div class="taller-photo-wrap" ${order.foto_referencia ? `data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Referencia — ${escapeAttr(order.cliente)}"` : ""}>
             ${photoHtml}
             <div class="photo-badges-top">
-              <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(meta.label)}</span>
+              <span class="badge-estado estado-${escapeAttr(order.estado)}">${escapeHtml(isFuture ? "Reserva" : meta.label)}</span>
               <span class="badge-origen ${origenClass}">
                 <i class="bi ${origenIcon} me-1"></i>${escapeHtml(order.origen)}
               </span>
@@ -958,6 +1229,7 @@
           </div>
 
           <div class="taller-body">
+            ${dueReservationTag}
             <div class="taller-meta-top">
               <div>
                 <h3 class="taller-cliente">${escapeHtml(order.cliente)}</h3>
@@ -969,6 +1241,7 @@
             <div class="taller-productos">${escapeHtml(productosTexto)}</div>
 
             ${extrasHtml}
+            ${saldoAlertHtml}
 
             <div class="dedicatoria-box">
               <span class="dedicatoria-label"><i class="bi bi-envelope-heart-fill me-1"></i>Tarjeta Dedicatoria</span>
@@ -981,17 +1254,46 @@
       `;
     }).join("");
 
-    // Listeners botones de avance
+    // Listeners botones de avance y cobro de saldo
     els.tallerList.querySelectorAll("[data-advance-id]").forEach((btn) => {
       btn.addEventListener("click", () => advanceOrderStage(btn.dataset.advanceId));
+    });
+    els.tallerList.querySelectorAll("[data-settle-id]").forEach((btn) => {
+      btn.addEventListener("click", () => settleOrderBalance(btn.dataset.settleId));
     });
 
     bindZoomButtons(els.tallerList);
   }
 
+  async function settleOrderBalance(orderId) {
+    if (!isAdmin()) return;
+    const order = state.pedidos.find((p) => p.id === orderId);
+    if (!order) return;
+
+    order.Abono = Number(order.total) || 0;
+    order.Saldo_Pendiente = 0;
+    order.estado_pago = "pagado_total";
+    if (order.estado === "por_pagar") {
+      order.estado = "en_armado";
+    }
+    order.sincronizado = IS_DEMO;
+    saveLocalOrders();
+    renderAllViews();
+    showToast(`Saldo cobrado. Pedido #${order.id} pagado al 100% ✅`, "success");
+
+    if (!IS_DEMO && navigator.onLine) {
+      await updateOrderInBackend(order);
+    }
+  }
+
   async function advanceOrderStage(orderId) {
     const order = state.pedidos.find((p) => p.id === orderId);
     if (!order) return;
+
+    if (isFutureReservation(order)) {
+      showToast("Esta reserva es para una fecha futura y aún no entra a despacho hoy", "warning");
+      return;
+    }
 
     if (isArmador() && order.estado !== "en_armado") {
       showToast("Solo puedes marcar pedidos En Armado como Listos para Envío", "warning");
@@ -1001,8 +1303,19 @@
     const currentMeta = ESTADOS[order.estado];
     if (!currentMeta || !currentMeta.next) return;
 
+    // Aviso a turka antes de despachar una reserva con saldo pendiente
+    if (isAdmin() && order.estado === "en_armado" && (Number(order.Saldo_Pendiente) || 0) > 0) {
+      const proceed = window.confirm(`⚠️ Esta reserva tiene un saldo pendiente de ${formatMoney(order.Saldo_Pendiente)}. ¿Deseas enviarla igual a Reparto?`);
+      if (!proceed) return;
+    }
+
     const nextStage = currentMeta.next;
     order.estado = nextStage;
+    if (nextStage === "en_armado") {
+      order.Abono = Number(order.total) || 0;
+      order.Saldo_Pendiente = 0;
+      order.estado_pago = "pagado_total";
+    }
     if (nextStage === "entregado") {
       order.fecha_entrega = new Date().toISOString();
     }
@@ -1023,18 +1336,18 @@
   }
 
   /* ==========================================================================
-     VISTA 3: REPARTO Y ENTREGAS
+     VISTA 3: REPARTO Y ENTREGAS (SOLO PEDIDOS EN CAMINO DE HOY)
      ========================================================================== */
   function renderReparto() {
-    const enRuta = state.pedidos.filter((p) => p.estado === "en_camino");
+    const enRuta = state.pedidos.filter((p) => p.estado === "en_camino" && !isFutureReservation(p));
     els.repartoTotalBadge.textContent = `${enRuta.length} en ruta`;
 
     if (enRuta.length === 0) {
       els.repartoList.innerHTML = `
         <div class="empty-state">
           <i class="bi bi-scooter"></i>
-          <h3>Sin entregas pendientes</h3>
-          <p class="mb-0 small">Cuando Taller marque un pedido como <strong>Listo para Envío</strong> aparecerá aquí.</p>
+          <h3>Sin entregas pendientes hoy</h3>
+          <p class="mb-0 small">Cuando Taller marque un pedido de hoy como <strong>Listo para Envío</strong> aparecerá aquí.</p>
         </div>
       `;
       return;
@@ -1054,12 +1367,16 @@
 
       const productos = order.arreglos.map((a) => `${a.cantidad > 1 ? `${a.cantidad}× ` : ""}${a.nombre}`).join(" + ");
       const extrasTags = (order.extras || []).map((e) => e.etiqueta || `CON ${e.nombre.toUpperCase()}`).join(" • ");
+      const reservaBadge = order.es_reserva
+        ? `<div class="mb-1"><span class="badge-es-reserva"><i class="bi bi-calendar2-check-fill"></i> ES RESERVA • ${escapeHtml(order.Hora_Entrega || "Hoy")}</span></div>`
+        : "";
 
       return `
         <article class="reparto-card">
           <div class="reparto-top">
             ${thumbHtml}
             <div class="flex-grow-1">
+              ${reservaBadge}
               <div class="d-flex justify-content-between align-items-start gap-2">
                 <h3 class="h6 fw-bold mb-1">${escapeHtml(order.cliente)}</h3>
                 <span class="badge rounded-pill text-bg-light border text-dark">#${escapeHtml(order.id)}</span>
@@ -1147,14 +1464,33 @@
      VISTA 4: CIERRE Y CONTROL (DUEÑA)
      ========================================================================== */
   function renderCierre() {
-    const todayStr = new Date().toLocaleDateString("es-ES", {
+    const hoy = new Date();
+    const todayYmd = getLocalYMD(hoy);
+    const todayStr = hoy.toLocaleDateString("es-ES", {
       weekday: "long",
       day: "numeric",
       month: "long"
     });
     els.cierreFechaHoy.textContent = capitalize(todayStr);
 
-    const pedidosHoy = state.pedidos.filter((p) => isSameLocalDay(p.fecha_iso, new Date()));
+    // Pedidos del día (no reservas futuras) + reservas cuya fecha es hoy
+    const pedidosHoy = state.pedidos.filter((p) => {
+      if (isFutureReservation(p)) return false;
+      return isSameLocalDay(p.fecha_iso, hoy) || (p.es_reserva && p.Fecha_Entrega === todayYmd);
+    });
+
+    // Reservas futuras activas (separadas de las ventas del día)
+    const reservasActivas = state.pedidos.filter((p) => isFutureReservation(p));
+    let totalAbonosReservas = 0;
+    let totalSaldosReservas = 0;
+    reservasActivas.forEach((r) => {
+      totalAbonosReservas += Number(r.Abono) || 0;
+      totalSaldosReservas += Number(r.Saldo_Pendiente) || 0;
+    });
+
+    els.cierreReservasCount.textContent = String(reservasActivas.length);
+    els.cierreReservasAbonos.textContent = formatMoney(totalAbonosReservas);
+    els.cierreReservasSaldos.textContent = formatMoney(totalSaldosReservas);
 
     let vendidoHoy = 0;
     let porCobrar = 0;
@@ -1165,6 +1501,9 @@
       const monto = Number(p.total) || 0;
       if (p.estado === "por_pagar") {
         porCobrar += monto;
+      } else if (p.es_reserva && (Number(p.Saldo_Pendiente) || 0) > 0) {
+        vendidoHoy += Number(p.Abono) || 0;
+        porCobrar += Number(p.Saldo_Pendiente) || 0;
       } else {
         vendidoHoy += monto;
       }
@@ -1319,6 +1658,9 @@
         id: order.id,
         estado: order.estado,
         fecha_entrega: order.fecha_entrega || "",
+        Abono: order.Abono,
+        Saldo_Pendiente: order.Saldo_Pendiente,
+        estado_pago: order.estado_pago || "",
         foto_entrega_base64: order.foto_entrega && order.foto_entrega.startsWith("data:image") ? order.foto_entrega : ""
       };
 
@@ -1542,6 +1884,39 @@
     return d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
 
+  function getLocalYMD(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function getTomorrowYMD() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return getLocalYMD(d);
+  }
+
+  function getFutureYMD(daysAhead) {
+    const d = new Date();
+    d.setDate(d.getDate() + daysAhead);
+    return getLocalYMD(d);
+  }
+
+  function isFutureReservation(order) {
+    if (!order || !order.Fecha_Entrega) return false;
+    if (order.estado === "entregado") return false;
+    return String(order.Fecha_Entrega) > getLocalYMD();
+  }
+
+  function formatHumanDate(ymd) {
+    if (!ymd) return "";
+    const parts = String(ymd).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return ymd;
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    return capitalize(d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }));
+  }
+
   function isSameLocalDay(iso, refDate) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return false;
@@ -1599,6 +1974,8 @@
 
   function createDemoOrders() {
     const now = Date.now();
+    const todayYmd = getLocalYMD();
+    const inTwoDaysYmd = getFutureYMD(2);
     return [
       {
         id: "TK-101",
@@ -1616,6 +1993,12 @@
         entrega: { id: "delivery_norte", nombre: "Delivery Norte", precio: 5 },
         total: 49,
         estado: "por_pagar",
+        es_reserva: false,
+        Fecha_Entrega: todayYmd,
+        Hora_Entrega: "Hoy",
+        Abono: 0,
+        Saldo_Pendiente: 49,
+        estado_pago: "por_pagar",
         foto_referencia: makeDemoBouquetSvg("Ramo 12 Rosas", "#E11D48", "#FFE4E6"),
         foto_entrega: "",
         sincronizado: true
@@ -1633,6 +2016,12 @@
         entrega: { id: "delivery_centro", nombre: "Delivery Centro", precio: 3 },
         total: 55,
         estado: "en_armado",
+        es_reserva: false,
+        Fecha_Entrega: todayYmd,
+        Hora_Entrega: "Hoy",
+        Abono: 55,
+        Saldo_Pendiente: 0,
+        estado_pago: "pagado_total",
         foto_referencia: makeDemoBouquetSvg("Caja Girasoles", "#F59E0B", "#FEF3C7"),
         foto_entrega: "",
         sincronizado: true
@@ -1650,7 +2039,36 @@
         entrega: { id: "delivery_centro", nombre: "Delivery Centro", precio: 3 },
         total: 23,
         estado: "en_camino",
+        es_reserva: false,
+        Fecha_Entrega: todayYmd,
+        Hora_Entrega: "Hoy",
+        Abono: 23,
+        Saldo_Pendiente: 0,
+        estado_pago: "pagado_total",
         foto_referencia: makeDemoBouquetSvg("Promo Estado", "#EC4899", "#FCE7F3"),
+        foto_entrega: "",
+        sincronizado: true
+      },
+      {
+        id: "TK-104",
+        fecha_iso: new Date(now - 1000 * 60 * 5).toISOString(),
+        cliente: "Fernanda Salazar",
+        telefono: "0993344556",
+        direccion: "Av. Shyris y Portugal, Torre Norte Depto 5B",
+        dedicatoria: "Feliz aniversario amor, por muchos años más juntos",
+        origen: "Estado WhatsApp",
+        arreglos: [{ id: "arreglo_especial", nombre: "Arreglo Especial", precio: 55, cantidad: 1 }],
+        extras: [{ id: "extra_chocolates", nombre: "Chocolates", etiqueta: "CON CHOCOLATES", precio: 5 }],
+        entrega: { id: "delivery_norte", nombre: "Delivery Norte", precio: 5 },
+        total: 65,
+        estado: "en_armado",
+        es_reserva: true,
+        Fecha_Entrega: inTwoDaysYmd,
+        Hora_Entrega: "Mañana",
+        Abono: 32.5,
+        Saldo_Pendiente: 32.5,
+        estado_pago: "abono",
+        foto_referencia: makeDemoBouquetSvg("Arreglo Especial", "#9333EA", "#F3E8FF"),
         foto_entrega: "",
         sincronizado: true
       }

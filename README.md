@@ -21,21 +21,24 @@ Al abrir la app se muestra un selector táctil de usuario + teclado numérico de
 ## ✨ Vistas y Funcionalidades
 
 1. **Caja Rápida (`Caja`)**
+   - Selector táctil **`Para Hoy`** vs **`Reserva (Fecha futura)`** con fecha mínima desde mañana, franja horaria (`Mañana`, `Mediodía`, `Tarde`) y estado de pago (`Pagado Total`, `Abono` con cálculo automático de saldo pendiente, o `Por Pagar`).
    - Botonera táctil gigante por categorías: **Arreglos / Promos**, **Extras** y **Entrega**, con cálculo de total en tiempo real.
    - Subida de foto de referencia (ej. captura de Estado de WhatsApp) con compresión automática en Canvas (máx. `800px`) a Base64.
    - Campos mínimos y selector rápido de origen (`Estado WhatsApp` vs `Catálogo`).
-   - Botón gigante **`GUARDAR Y COPIAR RESUMEN`**: registra el pedido en estado `por_pagar` y copia automáticamente al portapapeles el mensaje listo para pegar en WhatsApp.
+   - Botón gigante **`GUARDAR Y COPIAR RESUMEN`**: registra el pedido y copia automáticamente al portapapeles el mensaje listo para WhatsApp (incluyendo fecha programada, abono y saldo pendiente cuando es reserva).
 
 2. **Pizarra Visual de Taller (`Taller`)**
-   - Filtros superiores tipo semáforo con contadores en vivo: 🔴 `Por Pagar`, 🔵 `En Armado`, 🟣 `En Camino`, 🟢 `Entregados`.
-   - Tarjetas visuales grandes con foto destacada del arreglo, etiqueta de origen, badges amarillos de extras (`CON CHOCOLATES`, `CON GLOBO`, `CON PELUCHE`), dedicatoria en tipografía grande y un único botón de avance secuencial.
+   - Filtros superiores tipo semáforo con contadores en vivo: 🔴 `Por Pagar`, 🔵 `En Armado`, 🟣 `En Camino`, 🟢 `Entregados` y 📅 `Reservas` (próximas fechas ordenadas de la más cercana a la más lejana).
+   - Las reservas futuras no se mezclan con los pedidos de hoy y bajan automáticamente a la cola del día (`En Armado` o `Por Pagar`) con la etiqueta **`ES RESERVA`** el día programado.
+   - Tarjetas visuales grandes con foto destacada del arreglo, etiqueta de origen, badges amarillos de extras (`CON CHOCOLATES`, `CON GLOBO`, `CON PELUCHE`), dedicatoria en tipografía grande y botón de avance secuencial.
 
 3. **Reparto y Entregas (`Reparto`)**
-   - Lista filtrada exclusivamente con pedidos `En Camino`.
+   - Lista filtrada exclusivamente con pedidos `En Camino` del día de hoy (nunca muestra reservas futuras antes de fecha).
    - Botones táctiles de **Abrir Maps**, **Llamar**, **WhatsApp** y **Tomar Foto y Entregar** (abre la cámara trasera, comprime la evidencia y marca el pedido como `entregado`).
 
 4. **Cierre y Control (`Cierre`)**
    - 3 KPIs grandes del día: `Vendido Hoy ($)`, `Por Cobrar ($)` y `Pedidos Hoy`.
+   - Tarjeta dedicada de **`Reservas Activas`** con cantidad agendada, **Abonos Recibidos ($)** y **Saldos Pendientes ($)** separados de las ventas del día.
    - Comparativa visual con barras de progreso entre ventas de **Estados de WhatsApp** vs **Catálogo**.
    - Historial del día y botón de sincronización manual con Google Sheets.
 

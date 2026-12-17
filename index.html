@@ -162,6 +162,79 @@
         </button>
       </div>
 
+      <!-- Selector Tipo de Entrega: Para Hoy vs Reserva (Fecha futura) -->
+      <div class="turka-card">
+        <div class="card-section-header">
+          <span class="section-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-calendar-event-fill"></i></span>
+          <h3 class="section-label mb-0">¿Para cuándo es el pedido?</h3>
+        </div>
+
+        <div class="schedule-toggle" role="radiogroup" aria-label="Tipo de programación del pedido">
+          <button type="button" class="schedule-btn active" data-schedule="hoy" aria-pressed="true">
+            <i class="bi bi-lightning-charge-fill"></i>
+            <span>Para Hoy</span>
+          </button>
+          <button type="button" class="schedule-btn" data-schedule="reserva" aria-pressed="false">
+            <i class="bi bi-calendar2-check-fill"></i>
+            <span>Reserva (Fecha futura)</span>
+          </button>
+        </div>
+
+        <!-- Panel desplegable para Reservas -->
+        <div id="reservaPanel" class="reserva-panel d-none">
+          <div class="mb-3">
+            <label for="inputFechaReserva" class="field-label">Fecha de entrega *</label>
+            <input id="inputFechaReserva" type="date" class="form-control turka-input">
+          </div>
+
+          <div class="mb-3">
+            <label class="field-label">Franja horaria</label>
+            <div class="slot-toggle" role="radiogroup" aria-label="Franja horaria de entrega">
+              <button type="button" class="slot-btn active" data-hora="Mañana" aria-pressed="true">
+                <i class="bi bi-sunrise-fill"></i>
+                <span>Mañana</span>
+              </button>
+              <button type="button" class="slot-btn" data-hora="Mediodía" aria-pressed="false">
+                <i class="bi bi-sun-fill"></i>
+                <span>Mediodía</span>
+              </button>
+              <button type="button" class="slot-btn" data-hora="Tarde" aria-pressed="false">
+                <i class="bi bi-sunset-fill"></i>
+                <span>Tarde</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="field-label">Estado de pago de la reserva</label>
+            <div class="paystate-toggle" role="radiogroup" aria-label="Estado de pago de la reserva">
+              <button type="button" class="paystate-btn active" data-paystate="pagado_total" aria-pressed="true">
+                <span>Pagado Total</span>
+              </button>
+              <button type="button" class="paystate-btn" data-paystate="abono" aria-pressed="false">
+                <span>Abono</span>
+              </button>
+              <button type="button" class="paystate-btn" data-paystate="por_pagar" aria-pressed="false">
+                <span>Por Pagar</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Input numérico de Abono + Saldo Pendiente en vivo -->
+          <div id="abonoInputWrap" class="abono-box d-none">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <label for="inputMontoAbono" class="field-label mb-0">¿Cuánto abonó el cliente? ($)</label>
+              <button id="btnAbono50" type="button" class="btn-chip-50">Usar 50%</button>
+            </div>
+            <input id="inputMontoAbono" type="number" min="0" step="0.5" inputmode="decimal" class="form-control turka-input" placeholder="Ej: 20">
+            <div class="abono-balance-row">
+              <span>Saldo pendiente por cobrar:</span>
+              <strong id="cajaSaldoPendiente" class="text-danger fs-5">$0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Categoría: Arreglos / Promos -->
       <div class="turka-card">
         <div class="card-section-header">
@@ -313,6 +386,11 @@
           <span class="sem-text">Entregados</span>
           <span id="count-entregado" class="sem-count">0</span>
         </button>
+        <button type="button" class="sem-pill sem-amber sem-pill-full" data-filter="reservas" role="tab" aria-selected="false">
+          <span class="sem-emoji" aria-hidden="true">📅</span>
+          <span class="sem-text">Reservas</span>
+          <span id="count-reservas" class="sem-count">0</span>
+        </button>
       </div>
 
       <!-- Contenedor de tarjetas de Taller -->
@@ -365,6 +443,31 @@
           <span class="kpi-label">Pedidos Hoy</span>
           <strong id="kpiPedidos" class="kpi-value">0</strong>
           <small class="kpi-note">Total registrados hoy</small>
+        </div>
+      </div>
+
+      <!-- Indicador de Reservas Activas (Futuras) -->
+      <div class="turka-card reservas-kpi-card">
+        <div class="card-section-header justify-content-between mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-calendar2-check-fill"></i></span>
+            <div>
+              <h3 class="section-label mb-0">Reservas Activas</h3>
+              <small class="text-muted">Pedidos agendados para fechas futuras</small>
+            </div>
+          </div>
+          <span id="cierreReservasCount" class="badge rounded-pill text-bg-warning text-dark fs-6 px-3 py-2">0</span>
+        </div>
+
+        <div class="reservas-kpi-grid">
+          <div class="rk-box rk-abono">
+            <span class="rk-label">Abonos Recibidos</span>
+            <strong id="cierreReservasAbonos" class="rk-val">$0</strong>
+          </div>
+          <div class="rk-box rk-saldo">
+            <span class="rk-label">Saldos Pendientes</span>
+            <strong id="cierreReservasSaldos" class="rk-val">$0</strong>
+          </div>
         </div>
       </div>
 

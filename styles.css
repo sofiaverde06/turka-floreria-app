@@ -1564,6 +1564,254 @@ html, body {
   grid-template-columns: 1fr;
 }
 
+/* ---------- Módulo de Reservas (Caja, Taller, Reparto y Cierre) ---------- */
+.schedule-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.schedule-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 12px 10px;
+  min-height: 56px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.schedule-btn:active {
+  transform: scale(0.97);
+}
+
+.schedule-btn.active[data-schedule="hoy"] {
+  border-color: var(--brand-green);
+  background: var(--brand-green-soft);
+  color: var(--brand-green-dark);
+}
+
+.schedule-btn.active[data-schedule="reserva"] {
+  border-color: #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+}
+
+.reserva-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #FCD34D;
+  animation: fadeSlideIn 0.18s ease-out;
+}
+
+.slot-toggle,
+.paystate-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.slot-btn,
+.paystate-btn {
+  border: 2px solid var(--border-soft);
+  background: #FFFFFF;
+  color: var(--text-muted);
+  border-radius: 12px;
+  padding: 10px 6px;
+  min-height: 48px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.slot-btn.active {
+  border-color: #2563EB;
+  background: #EFF6FF;
+  color: #1E40AF;
+}
+
+.paystate-btn.active[data-paystate="pagado_total"] {
+  border-color: var(--sem-green);
+  background: var(--sem-green-soft);
+  color: #166534;
+}
+
+.paystate-btn.active[data-paystate="abono"] {
+  border-color: #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+}
+
+.paystate-btn.active[data-paystate="por_pagar"] {
+  border-color: var(--sem-red);
+  background: var(--sem-red-soft);
+  color: #991B1B;
+}
+
+.abono-box {
+  margin-top: 12px;
+  background: #FFFBEB;
+  border: 2px solid #FDE68A;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.btn-chip-50 {
+  border: 1px solid #F59E0B;
+  background: #FEF3C7;
+  color: #92400E;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.abono-balance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* Píldora 📅 Reservas en Taller */
+.sem-pill-full {
+  grid-column: 1 / -1;
+}
+
+.sem-amber.active {
+  border-color: #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+}
+.sem-amber.active .sem-count {
+  background: #D97706;
+  color: #FFFFFF;
+}
+
+/* Banners y badges de Reserva en tarjetas de Taller y Reparto */
+.reserva-date-banner {
+  background: linear-gradient(135deg, #FEF3C7, #FFFBEB);
+  border-bottom: 2px solid #FDE68A;
+  color: #92400E;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.badge-es-reserva {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.saldo-alert-box {
+  background: #FEF2F2;
+  border: 2px solid #FECACA;
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #991B1B;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.btn-settle-balance {
+  border: none;
+  background: #16A34A;
+  color: #FFFFFF;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.reserva-readonly-note {
+  background: #F8FAFC;
+  border: 1px dashed #CBD5E1;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Tarjeta Reservas Activas en Cierre */
+.reservas-kpi-card {
+  border-left: 6px solid #D97706;
+}
+
+.reservas-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.rk-box {
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.rk-abono {
+  background: #ECFDF5;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+}
+
+.rk-saldo {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+}
+
+.rk-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.rk-val {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 900;
+  margin-top: 2px;
+}
+
 /* Ajustes para pantallas muy estrechas (<360px) */
 @media (max-width: 360px) {
   .touch-grid-3 {
