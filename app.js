@@ -75,6 +75,7 @@
     invCategory: "Todo",
     invOnlyLowStock: false,
     selectedFrequentClient: null,
+    historyModalClient: null,
     // Carrito actual en Caja Rápida
     caja: {
       tipoProgramacion: "hoy", // "hoy" | "reserva"
@@ -246,6 +247,7 @@
     els.cajaClientesCount = document.getElementById("cajaClientesCount");
     els.btnLimpiarCaja = document.getElementById("btnLimpiarCaja");
     els.frequentClientBanner = document.getElementById("frequentClientBanner");
+    els.btnFrequentClientHistory = document.getElementById("btnFrequentClientHistory");
     els.frequentClientBadgeText = document.getElementById("frequentClientBadgeText");
     els.btnLimpiarCliente = document.getElementById("btnLimpiarCliente");
     els.autocompleteCliente = document.getElementById("autocompleteCliente");
@@ -328,11 +330,17 @@
     els.navBadgeReparto = document.getElementById("navBadgeReparto");
     els.navBadgeInventario = document.getElementById("navBadgeInventario");
 
-    // Modal clientes, modal foto y toasts
+    // Modal clientes, historial de cliente, modal foto y toasts
     els.clientesModalEl = document.getElementById("clientesModal");
     els.clientesModalSubtitle = document.getElementById("clientesModalSubtitle");
     els.inputBuscarClientes = document.getElementById("inputBuscarClientes");
     els.clientesDirectoryList = document.getElementById("clientesDirectoryList");
+    els.clienteHistorialModalEl = document.getElementById("clienteHistorialModal");
+    els.clienteHistorialTitle = document.getElementById("clienteHistorialTitle");
+    els.clienteHistorialSub = document.getElementById("clienteHistorialSub");
+    els.clienteHistorialProfile = document.getElementById("clienteHistorialProfile");
+    els.clienteHistorialList = document.getElementById("clienteHistorialList");
+    els.btnHistorialNuevoPedido = document.getElementById("btnHistorialNuevoPedido");
     els.photoModalEl = document.getElementById("photoModal");
     els.photoModalImg = document.getElementById("photoModalImg");
     els.photoModalTitle = document.getElementById("photoModalTitle");
@@ -618,6 +626,26 @@
       els.inputCliente.focus();
       showToast("Datos del cliente limpiados", "info");
     });
+
+    if (els.btnFrequentClientHistory) {
+      els.btnFrequentClientHistory.addEventListener("click", () => {
+        if (state.selectedFrequentClient) {
+          openClienteHistorialModal(state.selectedFrequentClient);
+        }
+      });
+    }
+
+    if (els.btnHistorialNuevoPedido) {
+      els.btnHistorialNuevoPedido.addEventListener("click", () => {
+        if (!state.historyModalClient) return;
+        const chosen = state.historyModalClient;
+        if (window.bootstrap && window.bootstrap.Modal) {
+          const m = window.bootstrap.Modal.getInstance(els.clienteHistorialModalEl);
+          if (m) m.hide();
+        }
+        startNewOrderForClient(chosen);
+      });
+    }
 
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".autocomplete-wrap")) {
@@ -1668,8 +1696,11 @@
     const promoFoto = itemsArreglos.find((a) => a.foto)?.foto || "";
     const fotoFinal = state.caja.fotoReferenciaBase64 || promoFoto;
     const arreglosLimpios = itemsArreglos.length > 0
-      ? itemsArreglos.map(({ id, nombre, precio, cantidad }) => ({ id, nombre, precio, cantidad }))
-      : [{ id: "promo_foto", nombre: "Pedido según foto", precio: 0, cantidad: 1 }];
+      ? itemsArreglos.map(({ id, nombre, precio, cantidad }) => {
+          const catItem = state.catalogo.arreglos.find((a) => a.id === id);
+          return { id, ref: (catItem && catItem.ref) || "", nombre, precio, cantidad };
+        })
+      : [{ id: "promo_foto", ref: "", nombre: "Pedido según foto", precio: 0, cantidad: 1 }];
 
     const nuevoPedido = {
       id: orderId,
@@ -2879,10 +2910,92 @@
   }
 
   /* ==========================================================================
-     MÓDULO DE CLIENTES FRECUENTES Y AUTOCOMPLETADO (SOLO USUARIO turka)
+     MÓDULO DE CLIENTES FRECUENTES, AUTOCOMPLETADO E HISTORIAL (SOLO turka)
      ========================================================================== */
   function normalizePhoneDigits(phone) {
     return String(phone || "").replace(/\D/g, "");
+  }
+
+  function canonicalPhoneKey(phone) {
+    const d = normalizePhoneDigits(phone);
+    if (!d) return "";
+    if (d.length === 12 && d.startsWith("58")) return d.slice(2);
+    if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+    return d;
+  }
+
+  function formatWhatsAppPhone(rawPhone) {
+    const d = normalizePhoneDigits(rawPhone);
+    if (!d) return "";
+    // Números venezolanos de 11 dígitos con 0 inicial (ej: 04121234567 -> 584121234567)
+    if (d.length === 11 && d.startsWith("0")) {
+      return `58${d.slice(1)}`;
+    }
+    // Números venezolanos de 10 dígitos sin 0 inicial (ej: 4121234567 -> 584121234567)
+    if (d.length === 10 && (d.startsWith("4") || d.startsWith("2"))) {
+      return `58${d}`;
+    }
+    return d;
+  }
+
+  function resolveDeliveryContact(order) {
+    const buyerPhone = String(order.telefono || "").trim();
+    const rawReceptor = String(order.Receptor || "").trim();
+    const normReceptor = normalizeSearchText(rawReceptor).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+
+    const selfRefs = ["yo", "mismo", "misma", "el cliente", "la cliente", "mismo cliente", "yo mismo", "yo misma", "comprador", "cliente"];
+    const isSelfRef = !rawReceptor || selfRefs.includes(normReceptor);
+
+    if (isSelfRef) {
+      return {
+        telefonoDestino: buyerPhone,
+        label: `Recibe: el mismo cliente${buyerPhone ? ` (${buyerPhone})` : ""}`,
+        esMismoCliente: true
+      };
+    }
+
+    // Buscar si el campo Receptor incluye un teléfono propio (7+ dígitos)
+    const phoneMatch = rawReceptor.match(/\+?\d[\d\s\-().]{6,}\d/);
+    if (phoneMatch) {
+      const extractedPhone = phoneMatch[0].trim();
+      const recipientName = rawReceptor
+        .replace(phoneMatch[0], "")
+        .replace(/^[\s\-–—:,]+|[\s\-–—:,]+$/g, "")
+        .trim();
+      return {
+        telefonoDestino: extractedPhone,
+        label: `Recibe: ${recipientName || "Destinatario"} (${extractedPhone})`,
+        esMismoCliente: false
+      };
+    }
+
+    // Si solo escribió el nombre (ej: "sofia") sin teléfono, usar teléfono del cliente comprador
+    return {
+      telefonoDestino: buyerPhone,
+      label: `Recibe: ${rawReceptor}${buyerPhone ? ` (tel. cliente: ${buyerPhone})` : ""}`,
+      esMismoCliente: false
+    };
+  }
+
+  function buildOrderHistoryEntry(order) {
+    return {
+      id: order.id,
+      Numero_Comanda: order.Numero_Comanda || "",
+      fecha_iso: order.fecha_iso || new Date().toISOString(),
+      arreglos: order.arreglos || [],
+      extras: order.extras || [],
+      total: Number(order.total) || 0,
+      Total_Bs: Number(order.Total_Bs) || 0,
+      Tasa_Dia: Number(order.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0,
+      Receptor: order.Receptor || "",
+      direccion: order.direccion || "",
+      Link_Ubicacion: order.Link_Ubicacion || "",
+      Referencia_Adicional: order.Referencia_Adicional || "",
+      estado: order.estado || "por_pagar",
+      Metodo_Pago: order.Metodo_Pago || "",
+      es_reserva: Boolean(order.es_reserva),
+      Fecha_Entrega: order.Fecha_Entrega || ""
+    };
   }
 
   function normalizeSearchText(str) {
@@ -2898,7 +3011,10 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          state.clientes = parsed;
+          state.clientes = parsed.map((c) => ({
+            ...c,
+            Historial: Array.isArray(c.Historial) ? c.Historial : []
+          }));
           return;
         }
       }
@@ -2906,21 +3022,24 @@
       console.warn("Error leyendo clientes de LocalStorage:", err);
     }
 
-    // Construir directorio inicial a partir de los pedidos existentes (o demo)
+    // Construir directorio inicial con Historial a partir de los pedidos existentes (o demo)
     const seeded = [];
     state.pedidos.forEach((p, idx) => {
       if (!p.cliente && !p.telefono) return;
-      const digits = normalizePhoneDigits(p.telefono);
-      const existing = seeded.find((c) => digits && normalizePhoneDigits(c.Telefono) === digits);
+      const key = canonicalPhoneKey(p.telefono);
+      const existing = seeded.find((c) => key && canonicalPhoneKey(c.Telefono) === key);
+      const entry = buildOrderHistoryEntry(p);
       if (existing) {
         existing.Total_Pedidos += 1;
+        existing.Historial.push(entry);
       } else {
         seeded.push({
           Telefono: p.telefono || "",
           Nombre: p.cliente || "",
           Direccion: p.direccion || "",
           Total_Pedidos: IS_DEMO ? (idx === 0 ? 3 : idx === 1 ? 2 : 1) : 1,
-          Ultima_Compra: p.fecha_iso || new Date().toISOString()
+          Ultima_Compra: p.fecha_iso || new Date().toISOString(),
+          Historial: [entry]
         });
       }
     });
@@ -2952,27 +3071,34 @@
     const direccion = String(order.direccion || "").trim();
     if (!telefono && !nombre) return;
 
-    const targetDigits = normalizePhoneDigits(telefono);
+    const targetKey = canonicalPhoneKey(telefono);
     const targetNameNorm = normalizeSearchText(nombre);
-    const esDirValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda";
+    const esDirValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda" && direccion !== "Pick Up (Retiro en tienda)";
 
     const idx = state.clientes.findIndex((c) => {
-      const cDigits = normalizePhoneDigits(c.Telefono);
-      if (targetDigits && cDigits) return cDigits === targetDigits;
-      if (!targetDigits && !cDigits) return normalizeSearchText(c.Nombre) === targetNameNorm;
+      const cKey = canonicalPhoneKey(c.Telefono);
+      if (targetKey && cKey) return cKey === targetKey;
+      if (!targetKey && !cKey) return normalizeSearchText(c.Nombre) === targetNameNorm;
       return false;
     });
 
     const ultimaCompra = order.fecha_iso || new Date().toISOString();
+    const historyEntry = buildOrderHistoryEntry(order);
 
     if (idx >= 0) {
       const prev = state.clientes[idx];
+      const prevHist = Array.isArray(prev.Historial) ? prev.Historial : [];
+      const mergedHist = prevHist.some((h) => h.id === historyEntry.id)
+        ? prevHist
+        : [historyEntry, ...prevHist].slice(0, 50);
+
       state.clientes[idx] = {
         Telefono: telefono || prev.Telefono,
         Nombre: nombre || prev.Nombre,
         Direccion: esDirValida ? direccion : (prev.Direccion || direccion),
         Total_Pedidos: (Number(prev.Total_Pedidos) || 0) + 1,
-        Ultima_Compra: ultimaCompra
+        Ultima_Compra: ultimaCompra,
+        Historial: mergedHist
       };
     } else {
       state.clientes.push({
@@ -2980,7 +3106,8 @@
         Nombre: nombre,
         Direccion: direccion,
         Total_Pedidos: 1,
-        Ultima_Compra: ultimaCompra
+        Ultima_Compra: ultimaCompra,
+        Historial: [historyEntry]
       });
     }
 
@@ -3143,13 +3270,26 @@
             <i class="bi bi-geo-alt-fill text-danger me-1"></i>${escapeHtml(c.Direccion || "Sin dirección registrada")}
             ${ultimaStr ? `<div class="small text-muted mt-1">Última compra: ${escapeHtml(ultimaStr)}</div>` : ""}
           </div>
-          <button type="button" class="btn-client-new-order" data-client-new-idx="${idx}">
-            <i class="bi bi-plus-circle-fill"></i>
-            <span>Nuevo Pedido</span>
-          </button>
+          <div class="client-dir-actions">
+            <button type="button" class="btn-client-history" data-client-hist-idx="${idx}">
+              <i class="bi bi-clock-history"></i>
+              <span>Ver Historial</span>
+            </button>
+            <button type="button" class="btn-client-new-order" data-client-new-idx="${idx}">
+              <i class="bi bi-plus-circle-fill"></i>
+              <span>Nuevo Pedido</span>
+            </button>
+          </div>
         </article>
       `;
     }).join("");
+
+    els.clientesDirectoryList.querySelectorAll("[data-client-hist-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = list[Number(btn.dataset.clientHistIdx)];
+        if (chosen) openClienteHistorialModal(chosen);
+      });
+    });
 
     els.clientesDirectoryList.querySelectorAll("[data-client-new-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3158,6 +3298,114 @@
         startNewOrderForClient(chosen);
       });
     });
+  }
+
+  function getClientFullHistory(client) {
+    const targetKey = canonicalPhoneKey(client.Telefono);
+    const targetNameNorm = normalizeSearchText(client.Nombre);
+    const byId = new Map();
+
+    // 1. Cargar snapshots guardados en la ficha del cliente
+    (client.Historial || []).forEach((h) => {
+      if (h && h.id) byId.set(h.id, { ...h });
+    });
+
+    // 2. Fusionar / actualizar con los pedidos en vivo (para reflejar CMD-XXX y estado actual)
+    state.pedidos.forEach((p) => {
+      const pKey = canonicalPhoneKey(p.telefono);
+      const matchByPhone = targetKey && pKey && pKey === targetKey;
+      const matchByName = !targetKey && targetNameNorm && normalizeSearchText(p.cliente) === targetNameNorm;
+      if (matchByPhone || matchByName) {
+        byId.set(p.id, buildOrderHistoryEntry(p));
+      }
+    });
+
+    return Array.from(byId.values()).sort((a, b) =>
+      String(b.fecha_iso || "").localeCompare(String(a.fecha_iso || ""))
+    );
+  }
+
+  function openClienteHistorialModal(client) {
+    if (!isAdmin() || !client) return;
+    state.historyModalClient = client;
+
+    // Cerrar el modal del directorio si estaba abierto para evitar superposición
+    if (window.bootstrap && window.bootstrap.Modal) {
+      const dirModal = window.bootstrap.Modal.getInstance(els.clientesModalEl);
+      if (dirModal) dirModal.hide();
+    }
+
+    const history = getClientFullHistory(client);
+    const totalPedidos = Math.max(Number(client.Total_Pedidos) || 0, history.length);
+
+    els.clienteHistorialTitle.textContent = client.Nombre || "Historial del Cliente";
+    els.clienteHistorialSub.textContent = `${totalPedidos} compra${totalPedidos === 1 ? "" : "s"} registrada${totalPedidos === 1 ? "" : "s"}`;
+
+    els.clienteHistorialProfile.innerHTML = `
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="fw-bold fs-6">${escapeHtml(client.Nombre || "Sin nombre")}</div>
+          <div class="small fw-bold text-success"><i class="bi bi-telephone-fill me-1"></i>${escapeHtml(client.Telefono || "Sin teléfono")}</div>
+          <div class="small text-muted mt-1"><i class="bi bi-geo-alt-fill text-danger me-1"></i>${escapeHtml(client.Direccion || "Sin dirección registrada")}</div>
+        </div>
+        <span class="ac-count">#${totalPedidos} compra${totalPedidos === 1 ? "" : "s"}</span>
+      </div>
+    `;
+
+    if (history.length === 0) {
+      els.clienteHistorialList.innerHTML = `
+        <div class="empty-state">
+          <i class="bi bi-clock-history"></i>
+          <h3>Sin pedidos en el historial</h3>
+          <p class="mb-0 small">Los nuevos pedidos de este cliente se guardarán aquí automáticamente.</p>
+        </div>
+      `;
+    } else {
+      els.clienteHistorialList.innerHTML = history.map((h) => {
+        const meta = ESTADOS[h.estado] || ESTADOS.por_pagar;
+        const comandaTag = h.Numero_Comanda || `PRE-ORDEN #${h.id}`;
+        const tasa = Number(h.Tasa_Dia) || Number(state.tasaBcv.valor) || 52.0;
+        const totalBs = Number(h.Total_Bs) > 0 ? Number(h.Total_Bs) : +(Number(h.total || 0) * tasa).toFixed(2);
+        const productos = (h.arreglos || []).map((a) => {
+          const refPart = a.ref ? `[${a.ref}] ` : "";
+          return `${a.cantidad > 1 ? `${a.cantidad}× ` : ""}${refPart}${a.nombre}`;
+        }).join(" + ");
+        const extrasTxt = (h.extras || []).map((ex) => `+ ${ex.nombre}`).join(" • ");
+        const receptorTxt = h.Receptor ? `Recibe: ${h.Receptor}` : "Recibe: el mismo cliente";
+
+        return `
+          <article class="client-history-order-card">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+              <div>
+                <span class="${h.Numero_Comanda ? "badge-comanda-oficial" : "badge-preorden"}">${escapeHtml(comandaTag)}</span>
+                <div class="small text-muted mt-1">${escapeHtml(formatDateTime(h.fecha_iso))}</div>
+              </div>
+              <span class="badge-estado estado-${escapeAttr(h.estado)}" style="font-size:0.68rem;padding:4px 8px;">${escapeHtml(meta.label)}</span>
+            </div>
+
+            <div class="fw-bold small text-dark mt-2">${escapeHtml(productos || "Pedido TURKA")}</div>
+            ${extrasTxt ? `<div class="small fw-semibold text-warning-emphasis">${escapeHtml(extrasTxt)}</div>` : ""}
+
+            <div class="small text-muted mt-1">
+              <div><i class="bi bi-person-check me-1"></i>${escapeHtml(receptorTxt)}</div>
+              <div><i class="bi bi-geo-alt me-1"></i>${escapeHtml(h.direccion || "Sin dirección")}</div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+              <span class="small text-muted fw-semibold">${escapeHtml(h.Metodo_Pago || "Pago")}</span>
+              <div class="text-end">
+                <strong class="text-success">${formatMoneyUsd(h.total)}</strong>
+                <span class="small text-primary fw-semibold ms-1">(${formatBs(totalBs)})</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    if (window.bootstrap && window.bootstrap.Modal) {
+      window.bootstrap.Modal.getOrCreateInstance(els.clienteHistorialModalEl).show();
+    }
   }
 
   function startNewOrderForClient(client) {
@@ -3545,11 +3793,14 @@
       const mapsUrl = directLocUrl
         ? directLocUrl
         : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.direccion || "")}`;
-      const cleanPhone = (order.telefono || "").replace(/[^\d+]/g, "");
-      const waPhone = cleanPhone.replace(/^\+/, "");
-      const waText = encodeURIComponent(`Hola ${order.cliente}, somos de Florería ${CFG.BRAND_NAME} 🌸. Vamos en camino con tu pedido #${order.id}.`);
+
+      // Enrutamiento inteligente de Llamar y WhatsApp (receptor con teléfono -> receptor; sino -> comprador)
+      const contact = resolveDeliveryContact(order);
+      const waPhone = formatWhatsAppPhone(contact.telefonoDestino);
+      const callDigits = normalizePhoneDigits(contact.telefonoDestino);
+      const waText = encodeURIComponent("¡Hola! Te escribimos de TURKA Flowers, ya vamos en camino con tu entrega 🛵🌸");
       const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${waText}` : `https://wa.me/?text=${waText}`;
-      const telUrl = cleanPhone ? `tel:${cleanPhone}` : "#";
+      const telUrl = callDigits ? `tel:${callDigits}` : "#";
 
       const thumbHtml = order.foto_referencia
         ? `<img class="reparto-thumb" src="${escapeAttr(order.foto_referencia)}" alt="Arreglo" data-zoom-src="${escapeAttr(order.foto_referencia)}" data-zoom-title="Pedido — ${escapeAttr(order.cliente)}">`
@@ -3561,9 +3812,7 @@
         ? `<div class="mb-1"><span class="badge-es-reserva"><i class="bi bi-calendar2-check-fill"></i> ES RESERVA • ${escapeHtml(order.Hora_Entrega || "Hoy")}</span></div>`
         : "";
 
-      const receptorLine = order.Receptor
-        ? `<div class="small fw-semibold text-primary-emphasis"><i class="bi bi-person-check-fill me-1"></i>Recibe: ${escapeHtml(order.Receptor)}</div>`
-        : "";
+      const receptorLine = `<div class="reparto-contact-tag"><i class="bi bi-person-check-fill"></i><span>${escapeHtml(contact.label)}</span></div>`;
 
       return `
         <article class="reparto-card">

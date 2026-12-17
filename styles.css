@@ -3328,6 +3328,62 @@ body, button, input, select, textarea, .btn, .form-control, .form-select, .card,
   box-shadow: 0 6px 16px rgba(22, 163, 74, 0.25);
 }
 
+/* ---------- Historial de Clientes y Contacto Inteligente en Reparto ---------- */
+.fc-badge-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fc-badge-btn:hover {
+  text-decoration: underline;
+}
+
+.client-dir-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-client-history {
+  width: 100%;
+  min-height: 46px;
+  border: 2px solid #BFDBFE;
+  border-radius: 12px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.client-history-order-card {
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 13px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(17, 24, 39, 0.05);
+}
+
+.reparto-contact-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #EFF6FF;
+  color: #1E40AF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
 /* Ajustes para pantallas muy estrechas (<360px) */
 @media (max-width: 360px) {
   .touch-grid-3 {

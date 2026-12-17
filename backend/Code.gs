@@ -61,7 +61,7 @@ const HEADERS_PEDIDOS = [
 
 const HEADERS_CATALOGO = ["tipo", "id", "Ref", "nombre", "precio", "etiqueta", "icono", "foto_url", "activo"];
 const HEADERS_USUARIOS = ["usuario", "rol", "etiqueta", "pin", "activo"];
-const HEADERS_CLIENTES = ["Telefono", "Nombre", "Direccion", "Total_Pedidos", "Ultima_Compra"];
+const HEADERS_CLIENTES = ["Telefono", "Nombre", "Direccion", "Total_Pedidos", "Ultima_Compra", "Historial_JSON"];
 const HEADERS_INVENTARIO = [
   "ID",
   "Nombre",
@@ -97,6 +97,10 @@ function doGet(e) {
     }
     if (action === "todo" || action === "clientes") {
       response.clientes = getClientes_();
+    }
+    if (action === "historial_cliente") {
+      const telParam = (e && e.parameter && e.parameter.telefono) ? e.parameter.telefono : "";
+      response.historial = getHistorialClientePorTelefono_(telParam);
     }
     if (action === "todo" || action === "inventario") {
       response.inventario = getInventario_();
@@ -410,12 +414,24 @@ function crearPedido_(pedido) {
 
   sheet.appendRow(row);
 
-  // Guardar / actualizar automáticamente en la hoja "Clientes"
+  // Guardar / actualizar automáticamente en la hoja "Clientes" (incluyendo historial)
   const clienteGuardado = upsertCliente_({
     Telefono: pedido.telefono || "",
     Nombre: pedido.cliente || "",
     Direccion: pedido.direccion || "",
-    Ultima_Compra: fechaIso
+    Ultima_Compra: fechaIso,
+    pedidoResumen: {
+      id: id,
+      Numero_Comanda: numeroComanda,
+      fecha_iso: fechaIso,
+      arreglos: pedido.arreglos || [],
+      extras: pedido.extras || [],
+      total: total,
+      Total_Bs: Number(pedido.Total_Bs || 0) || 0,
+      Receptor: pedido.Receptor || pedido.receptor || "",
+      direccion: pedido.direccion || "",
+      estado: pedido.estado || "por_pagar"
+    }
   }, true);
 
   return {
@@ -551,7 +567,8 @@ function getClientes_() {
       Nombre: String(row[1] || "").trim(),
       Direccion: String(row[2] || "").trim(),
       Total_Pedidos: Number(row[3]) || 1,
-      Ultima_Compra: String(row[4] || "")
+      Ultima_Compra: String(row[4] || ""),
+      Historial: safeJsonParse_(row[5], [])
     });
   }
 
@@ -563,8 +580,25 @@ function getClientes_() {
   return clientes;
 }
 
+function getHistorialClientePorTelefono_(telefono) {
+  const targetKey = canonicalPhoneKey_(telefono);
+  if (!targetKey) return [];
+  const pedidos = getPedidos_();
+  return pedidos.filter(function (p) {
+    return canonicalPhoneKey_(p.telefono) === targetKey;
+  });
+}
+
 function normalizePhoneDigits_(phone) {
   return String(phone || "").replace(/\D/g, "");
+}
+
+function canonicalPhoneKey_(phone) {
+  const d = normalizePhoneDigits_(phone);
+  if (!d) return "";
+  if (d.length === 12 && d.indexOf("58") === 0) return d.slice(2);
+  if (d.length === 11 && d.indexOf("0") === 0) return d.slice(1);
+  return d;
 }
 
 function upsertCliente_(datos, incrementCount) {
@@ -579,26 +613,26 @@ function upsertCliente_(datos, incrementCount) {
   const sheet = ss.getSheetByName(SHEET_CLIENTES);
   const values = sheet.getDataRange().getValues();
 
-  const targetDigits = normalizePhoneDigits_(telefono);
+  const targetKey = canonicalPhoneKey_(telefono);
   const targetNameLower = nombre.toLowerCase();
 
   let foundRowIndex = -1;
   for (let i = 1; i < values.length; i++) {
     const rowPhone = String(values[i][0] || "").trim();
     const rowName = String(values[i][1] || "").trim();
-    const rowDigits = normalizePhoneDigits_(rowPhone);
+    const rowKey = canonicalPhoneKey_(rowPhone);
 
-    if (targetDigits && rowDigits && rowDigits === targetDigits) {
+    if (targetKey && rowKey && rowKey === targetKey) {
       foundRowIndex = i + 1;
       break;
     }
-    if (!targetDigits && !rowDigits && targetNameLower && rowName.toLowerCase() === targetNameLower) {
+    if (!targetKey && !rowKey && targetNameLower && rowName.toLowerCase() === targetNameLower) {
       foundRowIndex = i + 1;
       break;
     }
   }
 
-  const esDireccionValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda";
+  const esDireccionValida = direccion && direccion !== "Por confirmar" && direccion !== "Retiro en tienda" && direccion !== "Pick Up (Retiro en tienda)";
 
   if (foundRowIndex > 0) {
     const currentRow = values[foundRowIndex - 1];
@@ -607,30 +641,52 @@ function upsertCliente_(datos, incrementCount) {
     const nextDir = esDireccionValida ? direccion : String(currentRow[2] || direccion || "");
     const currentTotal = Number(currentRow[3]) || 0;
     const nextTotal = incrementCount ? (currentTotal + 1) : Math.max(1, currentTotal);
+    const historial = safeJsonParse_(currentRow[5], []);
+    if (datos.pedidoResumen) {
+      const exists = historial.some(function (h) { return h.id === datos.pedidoResumen.id; });
+      if (!exists) historial.unshift(datos.pedidoResumen);
+    }
 
     sheet.getRange(foundRowIndex, 1).setNumberFormat("@");
-    sheet.getRange(foundRowIndex, 1, 1, 5).setValues([[nextPhone, nextName, nextDir, nextTotal, ultimaCompra]]);
+    sheet.getRange(foundRowIndex, 1, 1, HEADERS_CLIENTES.length).setValues([[
+      nextPhone,
+      nextName,
+      nextDir,
+      nextTotal,
+      ultimaCompra,
+      JSON.stringify(historial.slice(0, 50))
+    ]]);
 
     return {
       Telefono: nextPhone,
       Nombre: nextName,
       Direccion: nextDir,
       Total_Pedidos: nextTotal,
-      Ultima_Compra: ultimaCompra
+      Ultima_Compra: ultimaCompra,
+      Historial: historial
     };
   }
 
   const initialTotal = Math.max(1, Number(datos.Total_Pedidos) || 1);
+  const initialHistorial = datos.pedidoResumen ? [datos.pedidoResumen] : [];
   const nextRowIndex = sheet.getLastRow() + 1;
   sheet.getRange(nextRowIndex, 1).setNumberFormat("@");
-  sheet.getRange(nextRowIndex, 1, 1, 5).setValues([[telefono, nombre, direccion, initialTotal, ultimaCompra]]);
+  sheet.getRange(nextRowIndex, 1, 1, HEADERS_CLIENTES.length).setValues([[
+    telefono,
+    nombre,
+    direccion,
+    initialTotal,
+    ultimaCompra,
+    JSON.stringify(initialHistorial)
+  ]]);
 
   return {
     Telefono: telefono,
     Nombre: nombre,
     Direccion: direccion,
     Total_Pedidos: initialTotal,
-    Ultima_Compra: ultimaCompra
+    Ultima_Compra: ultimaCompra,
+    Historial: initialHistorial
   };
 }
 
@@ -979,6 +1035,8 @@ function ensureSheetsInitialized_() {
     clientesSheet.getRange(1, 1, 1, HEADERS_CLIENTES.length).setValues([HEADERS_CLIENTES]).setFontWeight("bold");
     clientesSheet.setFrozenRows(1);
     clientesSheet.getRange("A:A").setNumberFormat("@");
+  } else if (clientesSheet.getLastColumn() < HEADERS_CLIENTES.length) {
+    clientesSheet.getRange(1, 1, 1, HEADERS_CLIENTES.length).setValues([HEADERS_CLIENTES]).setFontWeight("bold");
   }
 
   let inventarioSheet = ss.getSheetByName(SHEET_INVENTARIO);
